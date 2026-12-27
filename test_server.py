@@ -148,6 +148,17 @@ class DatabaseTests(unittest.TestCase):
         with self.assertRaises(guard.Error):
             main.personal.save_switches(self.db, choice)
 
+    def test_custom_social_site(self):
+        db = self.db
+        db.execute("CREATE TEMP TABLE household (LIKE public.household INCLUDING ALL)")
+        db.execute("INSERT INTO household(singleton) VALUES(TRUE)")
+        choice = main.personal.Switches(revision=1,override="normal",groups=["Social media"],
+                                        custom=["example.org"], selected={"Social media":["example.org"]})
+        main.personal.save_switches(db,choice)
+        row = db.execute("SELECT selected,custom FROM household").fetchone()
+        self.assertEqual(row["selected"]["Social media"],row["custom"])
+        self.assertEqual(row["custom"],["example.org"])
+
     def test_group_selections(self):
         db = self.db
         db.execute("CREATE TEMP TABLE household (LIKE public.household INCLUDING ALL)")
@@ -182,6 +193,72 @@ class DatabaseTests(unittest.TestCase):
             self.assertIsNone(change)
             self.assertEqual(reply["sources"],[page])
             self.assertEqual(reply["decision"],"Read only")
+
+    def test_activation_safeguards(self):
+        db=self.db
+        db.execute("INSERT INTO protection(singleton) VALUES(TRUE)")
+        flags={"enabled":False,"protection_enabled":True}
+        call=Mock(return_value=flags)
+        options=main.protection.Safeguards(timed=False,days=[1],start=600,end=1140,
+            notify=False,location="Sample cafe",partner=True)
+        with patch.object(guard,"change") as change:
+            def advance(body):
+                result=main.protection.change(db,call,body)
+                body.challenge=result["challenge"]
+                body.step+=1
+            body=main.Toggle(revision=1,step=0,enabled=True)
+            advance(body)
+            body.safeguards=options
+            with self.assertRaises(guard.Error):
+                main.protection.change(db,call,body)
+            change.assert_not_called()
+            body.password="temporary test phrase"
+            main.protection.change(db,call,body)
+            flags["enabled"]=True
+            state=main.protection.current(db,call)[1]
+            self.assertTrue(state["allowed"] and state["partner"])
+            self.assertNotIn(body.password,str(state))
+            self.assertNotIn("partner_hash",state)
+            undo=main.Toggle(revision=2,step=0,enabled=False)
+            advance(undo)
+            advance(undo)
+            undo.password="wrong password"
+            with self.assertRaises(guard.Error):
+                main.protection.change(db,call,undo)
+            self.assertEqual(change.call_count,1)
+            undo.password=body.password
+            main.protection.change(db,call,undo)
+            self.assertEqual(change.call_count,2)
+            self.assertFalse(db.execute("SELECT * FROM deliveries").fetchall())
+
+    def test_weekly_time_lock(self):
+        db=self.db
+        db.execute("""INSERT INTO protection(singleton,start_min,end_min,options)
+                      VALUES(TRUE,1320,120,'{"timed":true,"days":[0]}')""")
+        call=Mock(return_value={"enabled":True})
+        with patch.object(main.protection,"datetime") as dt:
+            for day,hour,allowed in [(5,21,False),(5,22,True),(6,1,True),(6,2,False),(6,23,False)]:
+                dt.now.return_value=datetime(2026,1,day,hour)
+                self.assertEqual(main.protection.current(db,call)[1]["allowed"],allowed)
+
+    def test_personal_blocklist(self):
+        db=self.db
+        db.execute("INSERT INTO protection(singleton) VALUES(TRUE)")
+        rule="||example.org^"
+        config={"user_rules":[rule],"enabled":True,"protection_enabled":True}
+        def call(path,data=None):
+            if path=="filtering/set_rules":
+                config["user_rules"]=data["rules"]
+            return config
+        main.protection.edit_domain(db,call,"example.org",False)
+        with self.assertRaises(guard.Error):
+            main.protection.edit_domain(db,call,"example.org",True)
+        guard.sync_blocks(call,["example.com"],True)
+        guard.sync_blocks(call,[],True)
+        self.assertIn(rule+"$important",config["user_rules"])
+        config["enabled"]=False
+        main.protection.edit_domain(db,call,"example.org",True)
+        self.assertEqual(config["user_rules"],[rule])
 
     def test_filter_lock(self):
         protection = main.protection

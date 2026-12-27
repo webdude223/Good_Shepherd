@@ -6,9 +6,11 @@ let position;
 let routeActive = false;
 
 function drawRoute() {
-  set('mapMode',!routeActive?'Test VPN off':position ? 'Local endpoints' : 'Example route');
-  set('mapTitle',!routeActive?'No active route':position?'This device and the test server':'Example only · Houston to Miami');
-  set('mapNote',!routeActive?'One local test server is available. Start the test to see an example route.':position?'Both endpoints are local. Your location stays in this tab.':'Both ends of this test are on your Mac. The cities illustrate a remote VPN. Your browser still uses your regular connection.');
+  const profile=household?.profile;
+  const point=position || (profile?.lat!=null && profile.lon!=null?[profile.lon,profile.lat]:null);
+  set('mapMode',routeActive?'Test tunnel connected':'Test VPN off');
+  set('mapTitle',position?'This device':profile?.address || 'Local VPN test');
+  set('mapNote','Both ends run on this Mac. The pins are separated for clarity. '+(point?'The map is centered on your chosen pin.':'This is a diagram. Set a network pin in Account settings for a local map.'));
   const width = mapCanvas.clientWidth;
   const height = mapCanvas.clientHeight;
   if (!width || !coastlines) return;
@@ -17,12 +19,12 @@ function drawRoute() {
   mapCanvas.height = height * ratio;
   const ctx = mapCanvas.getContext('2d');
   ctx.scale(ratio,ratio);
-  const [longitude,latitude] = position || [-87.8,28];
+  const [longitude,latitude] = point || [0,0];
   const scale = Math.min(width/32,height/22);
   const project = (x,y) => [width/2 + (x-longitude)*scale,
     height*0.51 + (latitude-y)*scale / Math.max(0.4,Math.cos(latitude*Math.PI/180))];
   ctx.fillStyle = '#263642';
-  for (const ring of coastlines) {
+  for (const ring of point?coastlines:[]) {
     ctx.beginPath();
     for (const point of ring) ctx.lineTo(...project(...point));
     ctx.closePath();
@@ -54,16 +56,12 @@ function drawRoute() {
     ctx.fillText(label,0,23);
     ctx.restore();
   }
-  if (position) {
-    pin(...project(...position),'#77e5c1','You + test server');
-    return;
+  const x=width*.24,y=height*.52,u=width*.76,v=y;
+  if (point) {
+    ctx.fillStyle='#fff';
+    ctx.beginPath();ctx.arc(width/2,height*.51,4,0,2*Math.PI);ctx.fill();
   }
-  const [x,y] = project(-95.37,29.76);
-  const [u,v] = project(-80.19,25.76);
-  if (!routeActive) {
-    pin(u,v,'#9eb7ca','Test server · example');
-    return;
-  }
+  if (routeActive) {
   const gradient = ctx.createLinearGradient(x,y,u,v);
   gradient.addColorStop(0,'#91bdff');
   gradient.addColorStop(1,'#77e5c1');
@@ -81,8 +79,9 @@ function drawRoute() {
   ctx.beginPath();
   ctx.moveTo(9,0);ctx.lineTo(-6,-6);ctx.lineTo(-6,6);ctx.fill();
   ctx.restore();
-  pin(x,y,'#91bdff','Houston');
-  pin(u,v,'#77e5c1','Miami');
+  }
+  pin(x,y,'#91bdff','This Mac');
+  pin(u,v,routeActive?'#77e5c1':'#9eb7ca','Test server');
 }
 
 async function renderMap(active) {
@@ -101,7 +100,7 @@ byId('locate').onclick = () => {
   if (!navigator.geolocation) return set('notice','Location unavailable in this browser.');
   navigator.geolocation.getCurrentPosition(result=>{
     position = [result.coords.longitude,result.coords.latitude];
-    set('locate','Show route preview');
+    set('locate','Use network pin');
     drawRoute();
-  },()=>set('notice','Location unavailable. The example route is still visible.'),{timeout:10000});
+  },()=>set('notice','Location unavailable. Check location permission.'),{timeout:10000});
 };

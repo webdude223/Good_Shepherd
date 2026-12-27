@@ -317,3 +317,79 @@ body.usingTool {overflow:hidden}
 #chat:has(#conversation)::before {display:none}
 #story:has(.siteGrid) #scene>button {margin-right:110px}
 @media(max-width:610px) {#story:has(.siteGrid) #scene>button {margin-right:0}}
+
+/* Inline help shares the action's outline, but has a separate click target. */
+.split {display:inline-flex;max-width:100%;vertical-align:middle;align-items:stretch}
+.split:has(> :first-child[hidden]) {display:none}
+.split>:first-child {border-radius:9px 0 0 9px;min-width:0;margin:0}
+.split>.infoButton {display:grid;place-items:center;padding:6px 9px;color:#b2d4d7;min-width:35px;border-radius:0 9px 9px 0;border-left:0;background:#1b3441}
+.split>.infoButton:hover {color:white;background:#286059}
+.infoButton .art {width:17px}
+.tools .split:first-of-type {margin-left:auto}
+#widgets .split {margin-top:auto;align-self:flex-start}
+#guardHint:not(:empty) {padding:10px 14px;background:#30251a;color:#ffcf88;border-radius:10px;margin-top:16px}
+#guardHint button {font-size:13px;margin-left:8px}
+#vpnPower[aria-busy=true] {opacity:1;cursor:progress}
+#vpnPower[aria-busy=true]::before {content:"";display:block;width:24px;height:24px;border:3px solid currentColor;border-right-color:transparent;border-radius:50%;margin:0 auto 10px;animation:turn .75s linear infinite}
+@keyframes turn {to {transform:rotate(360deg)}}
+#historyPlot .rate b {font-size:13px;font-weight:500}
+#historyPlot svg {max-height:260px}
+#drawer:not([hidden]),#chatSlot,#drawer #conversation {display:flex;flex-direction:column}
+#chatSlot,#drawer #conversation {flex:1;min-height:0}
+#drawer #answer {height:auto;flex:1;overflow:auto;min-height:65px}
+#drawer #ask {margin-top:15px;flex:none}
+#drawer #question {min-width:110px}
+#drawer .split {align-self:flex-start}
+#drawer #explainPage {font-size:14px}
+#drawer #openAdmin,#closeChat {margin:0;padding:7px;background:transparent;border-color:transparent}
+#drawer .art {width:24px}
+#drawer .infoButton .art {width:17px}
+#drawer .chips {display:flex}
+#drawer .chips button {font-size:12px}
+#accountName {cursor:pointer}
+#avatar .art {width:100%;height:100%}
+#avatar .art svg {width:100%}
+#profilePanel {max-width:830px;margin:28px auto}
+#profilePanel .columns {margin-bottom:20px}
+#profilePanel input,#locks input:not([type=checkbox]) {display:block;margin-top:5px}
+#faces {display:grid;grid-template-columns:repeat(auto-fit,minmax(66px,1fr));gap:10px}
+#faces button {border-radius:16px;padding:6px;display:grid;place-items:center;aspect-ratio:1}
+#faces button[aria-pressed=true] {background:#183f3a;border:2px solid var(--mint)}
+#faces .art,#faces .monogram {width:100%;max-width:60px}
+.monogram {display:grid;place-items:center;aspect-ratio:1;background:#235b55;color:#cefff0;border-radius:50%;font-weight:600}
+#avatar .monogram {width:100%}
+.actions,.saveRow {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}
+.actions {justify-content:center}
+#profilePanel .saveRow {position:sticky;bottom:0;background:#0a1118;padding:14px 0}
+#locks {width:min(650px,94vw);max-height:90dvh}
+#locks fieldset {margin-bottom:15px;border:1px solid #365061;border-radius:14px;min-width:0;padding:6px 16px 14px}
+#locks legend {padding:0 8px}
+#locks legend label {display:flex;align-items:center;gap:12px;font-size:16px;font-weight:600;color:#e1eef1;margin:0;cursor:pointer}
+#locks input[role=switch] {cursor:pointer;appearance:none;flex:none;width:46px;height:26px;border-radius:20px;background:#923f50;border:0;padding:3px;margin:0}
+#locks input[role=switch]::before {content:'';display:block;width:20px;height:20px;border-radius:50%;background:white;transition:transform .2s}
+#locks input[role=switch]:checked {background:#139968}
+#locks input[role=switch]:checked::before {transform:translateX(20px)}
+#weekdays,#geoMap,#savedLocation {display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+#geoMap,#savedLocation {overflow-wrap:anywhere}
+#geoMap .art,#savedLocation .art {width:26px}
+#weekdays input {width:auto;accent-color:var(--mint)}
+.lockGrid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.lockGrid article {padding:14px;background:#0a1621;border:1px solid #304759;border-radius:14px}
+.lockGrid h3 {margin:8px 0}
+.lockGrid p {font-size:14px;margin:4px 0}
+#story:has(.siteGrid) form[method=dialog] {display:none}
+#scene .siteGrid+ p {margin:10px 0}
+#scene .siteChoice .art {padding:0}
+#site [role=status],#windowForm [role=status] {flex-basis:100%}
+#site [role=status]:empty,#windowForm [role=status]:empty {display:none}
+#scheduleSync,#liveBlocks {font-size:14px;color:var(--amber)}
+@media(max-width:610px) {
+ .lockGrid {grid-template-columns:1fr}
+ #faces {grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+ #locks {padding:15px}
+ #locks legend label {font-size:14px}
+ .tools .split:first-of-type {margin-left:0}
+ #drawer .chips {flex-wrap:wrap}
+}
+.siteGrid ~ form {margin-top:12px}
+.pinMap {width:100%;max-width:480px;border-radius:12px;background:#11202c}

@@ -70,36 +70,49 @@ byId('aghForm').onsubmit = event => {
   loadPage(page);
 };
 
+let vpnChanging=false;
 async function lab() {
+  if (vpnChanging) return;
   const status = await api('lab');
   const {worker,probe} = status;
   renderSpeed(status);
   light('vpn',worker === 'stopped' ? 'off' : probe.state === 'connected' ? 'on' : 'attention','WireGuard test tunnel');
-  const controls = byId('vpnControls');
+
   const stopped = worker === 'stopped';
   set('vpnState',stopped ? 'Test tunnel off' : 'Test tunnel · ' + probe.state);
   set('roundtrip',!stopped && probe.state === 'connected' ? probe.ms + ' ms round trip' : '');
   await renderMap(!stopped && probe.state === 'connected');
-  controls.replaceChildren();
-  if (!worker) controls.append(element('p','Run Open Server.command to enable the lab controls.'));
-  const verb = stopped ? 'start' : 'stop';
-  action(controls,stopped ? 'Turn on test VPN' : 'Turn off test VPN',async()=>{
+  const power=byId('vpnPower');
+  power.disabled=!worker;
+  power.className=stopped?'start':'stop';
+  power.textContent=stopped?'Start':'Stop';
+  power.setAttribute('aria-label',power.textContent+' test VPN');
+  byId('vpnInfo').hidden=!!worker;
+  set('vpnInfo',worker?'':'Run Open Server.command to reconnect the helper.');
+  power.onclick=async()=>{
     if (!await promptChoice(stopped?'Start test VPN?':'Stop test VPN?', 'This only affects the local test on this Mac.')) return;
-    await api('lab/' + verb,{});
-    set('vpnControls','Waiting for the test client…');
-    for (let i=0;i<15;i++) {
-      await new Promise(resolve=>setTimeout(resolve,1000));
-      const next = await api('lab');
-      if (next.worker === (stopped ? 'running' : 'stopped')) break;
+    vpnChanging=true;
+    power.disabled=true;
+    power.setAttribute('aria-busy','true');
+    power.textContent=stopped?'Starting':'Stopping';
+    let error='';
+    try {
+      await api('lab/'+(stopped?'start':'stop'),{});
+      for (let i=0;i<22;i++) {
+        await new Promise(resolve=>setTimeout(resolve,850));
+        const next=await api('lab');
+        if (stopped ? next.worker==='running' && next.probe.state==='connected' : next.worker==='stopped') return;
+      }
+      error='Still waiting for the VPN. Refresh page data to check again.';
+    } catch(e) {error=e.message;}
+    finally {
+      vpnChanging=false;
+      power.removeAttribute('aria-busy');
+      power.disabled=false;
+      await lab().catch(e=>{error=e.message;});
+      if (error) {set('vpnInfo',error);byId('vpnInfo').hidden=false;}
     }
-    await refresh();
-    await lab();
-  });
-  const power = controls.querySelector('button');
-  power.disabled = !worker;
-  power.setAttribute('aria-label',power.textContent);
-  power.className = stopped ? 'start' : 'stop';
-  power.textContent = stopped ? 'Start' : 'Stop';
+  };
 }
 
 async function loadPage(name) {
@@ -147,6 +160,8 @@ async function checkFilter() {
   try {
     filter = await filterAPI('');
     const on = filter.enabled;
+    adultActive=on;
+    guardMessage();
     light('adult',!on ? 'off' : filter.protection ? 'on' : 'attention','Adult filter');
     const label = on ? 'Filter on' : 'Filter off';
     set('adultTitle',filter.protection === true ? label : label + ' · Check DNS protection');
@@ -155,19 +170,23 @@ async function checkFilter() {
     byId('filterSettings').hidden = false;
     set('filterState',label);
     set('toggle',on ? 'Turn off' : 'Turn on');
+    if (on) saved('windowForm','');
     byId('toggle').disabled = on && !filter.allowed;
     set('filterNote',filter.protection !== true ? 'AdGuard protection is off or unavailable. Check your DNS settings.' :
       on && !filter.allowed ? 'The unlock window is closed.' : 'Applies to DNS requests that reach AdGuard.');
     set('zone',filter.zone + ' · Edit the hours while the filter is off.');
-    byId('start').value = clock(filter.start);
-    byId('end').value = clock(filter.end);
+    if (on || !byId('windowForm').dataset.dirty) {
+      byId('start').value = clock(filter.start);
+      byId('end').value = clock(filter.end);
+    }
     for (const input of byId('windowForm').elements) input.disabled = on;
     const people = filter.people;
     const missing = ['email','phone'].filter(key=>people.some(p=>p[key]) && !filter.channels[key]);
     const ready = people.length && !missing.length;
-    terminal(on,ready,people.length,filter.protection);
+    terminal(on,ready,filter.options?.notify===false?0:people.length,filter.protection);
+    showLocks();
     set('count',people.length + '/12');
-    set('delivery',(missing.length ? 'Delivery unavailable for ' + missing.join(', ') + '. ' :
+    set('delivery',on && filter.options?.notify===false?'Notifications disabled for this activation.':(missing.length ? 'Delivery unavailable for ' + missing.join(', ') + '. ' :
       ready ? 'Notifications on both changes. ' : 'Add someone you trust. ') +
       'Queued messages expire after 24 hours. Waiting: ' + filter.waiting + '. Existing contacts lock while filtering is on.');
     set('people','');
@@ -198,18 +217,18 @@ async function checkFilter() {
 async function saveFilter(people,start=filter.start,end=filter.end) {
   await filterAPI('/settings',{people,start,end,revision:filter.revision});
   await checkFilter();
-  set('notice','Settings saved.');
+
 }
 byId('windowForm').onsubmit = event => {
   event.preventDefault();
-  saveFilter(filter.people,minutes('start'),minutes('end')).catch(error=>set('notice',error.message));
+  saveFilter(filter.people,minutes('start'),minutes('end')).then(()=>saved('windowForm','Settings saved.')).catch(error=>saved('windowForm',error.message,true));
 };
 byId('add').onclick = () => { byId('person').hidden = false; byId('name').focus(); };
 byId('discard').onclick = () => { byId('person').reset(); byId('person').hidden = true; };
 byId('person').onsubmit = async event => {
   event.preventDefault();
   const person = {name:byId('name').value.trim(),email:byId('email').value.trim(),phone:byId('phone').value.trim()};
-  if (!person.phone && !person.email) return set('notice','Enter an email or mobile number.');
+  if (!person.phone && !person.email) return saved('person','Enter an email or mobile number.',true);
   try {
     const file = byId('photo').files[0];
     if (file) {
@@ -224,7 +243,8 @@ byId('person').onsubmit = async event => {
     }
     await saveFilter([...filter.people,person]);
     byId('discard').click();
-  } catch (error) { set('notice',error.message); }
+    set('delivery','Partner saved. '+byId('delivery').textContent);
+  } catch (error) { saved('person',error.message,true); }
 };
 
 function promptChoice(title,text,encourage=false,confirmText='Yes') {
@@ -240,34 +260,42 @@ function promptChoice(title,text,encourage=false,confirmText='Yes') {
     dialog.showModal();
   });
 }
-byId('toggle').onclick = async () => {
+byId('toggle').onclick = () => filter.enabled ? switchFilter() : setupLocks();
+async function switchFilter(safeguards=null,password='') {
+  if (safeguards && filter.enabled) return;
   const enabled = !filter.enabled;
   const revision = filter.revision;
-  const names = filter.people.map(p=>p.name || p.email || p.phone).join(', ');
+  const names = (safeguards || filter.options)?.notify===false?'':filter.people.map(p=>p.name || p.email || p.phone).join(', ');
   const state = enabled ? 'on' : 'off';
   const unavailable = filter.people.some(p=>(p.email && !filter.channels.email) || (p.phone && !filter.channels.phone));
   const message = (names ? 'After you confirm and the filter changes, Good Shepherd will queue a notification for your accountability partners that the filter is ' + state + '.\n\n' + names + '\n\n' :
-    'No contacts are listed. Turn ' + state + ' your adult content filter? ') +
-    (unavailable ? 'Some channels are unavailable. Messages will queue for up to 24 hours. ' : '') +
+    'No notifications will be sent. Turn ' + state + ' your adult content filter? ') +
+    (names && unavailable ? 'Some channels are unavailable. Messages will queue for up to 24 hours. ' : '') +
     (enabled ? 'AdGuard uses external domain checks.' : '');
   byId('toggle').disabled = true;
   try {
     let challenge = '';
     for (let step=0;step<=2;step++) {
-      const reply = await filterAPI('/toggle',{revision,enabled,step,challenge});
+      if (!enabled && step===2 && filter.partner) {
+        password=await partnerEntry();
+        if (!password) break;
+      }
+      const final=step===(enabled?1:2);
+      const reply = await filterAPI('/toggle',{revision,enabled,step,challenge,
+        ...(final ? {safeguards,password} : {})});
       if (reply.verified) {
-        if (enabled) celebrate(false);
+        if (enabled) {byId("locks").close(); celebrate(false);}
         break;
       }
       challenge = reply.challenge;
-      if (!await promptChoice(step ? 'One more time — are you sure?' : 'Turn ' + state + ' filtering?',message,false,names && (enabled || step) ? 'Yes, confirm and notify' : 'Yes')) {
+      if (!await promptChoice(step ? 'One more time — are you sure?' : 'Turn ' + state + ' filtering?',(safeguards?lockSummary(safeguards)+'\n\n':'')+message,false,names && (enabled || step) ? 'Yes, confirm and notify' : 'Yes')) {
         if (!enabled) await promptChoice('Keep fighting the fight, soldier.',
           '“Be strong and of a good courage.” — Joshua 1:9, KJV\nYou chose to keep your guard up. One decision at a time.',true);
         break;
       }
     }
-  } catch (error) { set('notice',error.message); }
-  finally { await checkFilter(); }
+  } catch (error) { set(enabled?'lockNote':'notice',error.message); }
+  finally { password='';await checkFilter(); }
 };
 
 async function loadDevices() {
@@ -342,5 +370,6 @@ byId('site').onsubmit = async event => {
   try {
     await api('sites',{host:byId('host').value,start:minutes('from'),end:minutes('until')});
     await schedules();
-  } catch (error) { set('notice',error.message); }
+    saved('site','Schedule saved for preview.');
+  } catch (error) { saved('site',error.message,true); }
 };

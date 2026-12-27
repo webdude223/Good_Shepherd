@@ -2,7 +2,7 @@
 let household;
 let demoDevices = false;
 let profileLoaded = false;
-let resetPhoto = false;
+let adultActive = false;
 let guardOn;
 let statsRequest = 0;
 let testing = false;
@@ -22,11 +22,10 @@ function serviceLights(services) {
 }
 function handleError(error) { set('notice',error.message); }
 function openAccount() {
-  showPage('apps');
-  byId('profilePanel').scrollIntoView({block:'nearest'});
+  viewAccount(true);
 }
 byId('editProfile').onclick = openAccount;
-byId('setPlan').onclick = () => { openAccount(); byId('plan').focus(); };
+byId('setPlan').onclick = () => { showPage('apps'); byId('plan').focus(); };
 byId('signOut').onclick = () => location.reload();
 byId('avatar').onclick = () => {
   const menu = byId('menu');
@@ -39,11 +38,6 @@ document.addEventListener('click',event=>{
     byId('avatar').setAttribute('aria-expanded','false');
   }
 });
-byId('useInitials').onclick = () => {
-  resetPhoto = true;
-  byId('portrait').value = '';
-  set('notice','Save your account settings to use initials.');
-};
 async function portrait(file) {
   if (file.size > 5000000) throw Error('Choose a photo under 5 MB.');
   const image = await createImageBitmap(file);
@@ -54,19 +48,6 @@ async function portrait(file) {
   image.close();
   return canvas.toDataURL('image/jpeg',0.8);
 }
-byId('profileForm').onsubmit = async event=>{
-  event.preventDefault();
-  try {
-    const file = byId('portrait').files[0];
-    const photo = file ? await portrait(file) : resetPhoto ? '' : household.profile.photo;
-    await api('profile',{name:byId('displayName').value.trim(),initials:byId('initials').value.trim().toUpperCase(),
-      plan:Number(byId('plan').value),photo});
-    profileLoaded = resetPhoto = false;
-    byId('portrait').value = '';
-    await loadHousehold();
-    set('notice','Account settings saved.');
-  } catch (error) { handleError(error); }
-};
 async function loadHousehold() {
   household = await api('household');
   const {profile,active,groups,override,sites,demo} = household;
@@ -75,20 +56,7 @@ async function loadHousehold() {
   const configured = override === 'block' || (override !== 'allow' && (groups.length || sites));
   light('boundaries',configured ? 'attention' : 'off',configured ? 'Preview only · enforcement pending' : 'No active restrictions');
   if (page !== 'boundaries') verifyBlocks();
-  if (!profileLoaded) {
-    set('accountName',profile.name);
-    set('avatar',profile.initials);
-    if (profile.photo) {
-      const image = new Image();
-      image.src = profile.photo;
-      image.alt = profile.name;
-      byId('avatar').replaceChildren(image);
-    }
-    byId('displayName').value = profile.name;
-    byId('initials').value = profile.initials;
-    byId('plan').value = profile.plan || '';
-    profileLoaded = true;
-  }
+  if (!profileLoaded) initializeProfile(profile);
   set('practicePeople','');
   for (const person of demo) row('practicePeople',person.name,[person.email,person.phone].filter(Boolean).join(' · '));
 }
@@ -120,7 +88,8 @@ function terminal(on,ready,count,protectedDNS) {
   const panel = byId('terminal');
   const active = on && protectedDNS;
   panel.replaceChildren(
-    element('span','> TIME LOCK ........ ' + (on ? 'ENABLED ✓' : 'OFF · EDITABLE'),on ? 'ok':'off'),
+    element('span','> TIME LOCK ........ ' + (on && filter.options?.timed!==false ? 'ENABLED ✓' : 'OFF'),on && filter.options?.timed!==false ? 'ok':'off'),
+    element('span','> PARTNER PASSWORD . ' + (on && filter.partner?'REQUIRED':'OFF'),on && filter.partner?'ok':'off'),
     element('span','> ACCOUNTABILITY ... ' + (!count ? 'NO CONTACTS' : !ready ? 'SETUP NEEDED' : active ? 'CONFIGURED ✓' : 'FILTER OFF'),
       !on || !count ? 'off' : active && ready ? 'ok' : 'warn'),
     element('span','> LOCATION LOCK .... MOBILE PENDING','warn'));
@@ -151,7 +120,7 @@ async function celebrate(practice) {
   dialog.showModal();
   try { confirmationBeeps(dialog); } catch { /* Visual feedback remains available. */ }
   const lines = practice ? ['PRACTICE MODE','FILTER ON · SIMULATED','TIME LOCK · SIMULATED','NO MESSAGES SENT'] :
-    ['ADGUARD CONFIRMED ✓','FILTER ON ✓','TIME WINDOW LOCKED ✓','CHECK DELIVERY STATUS BELOW'];
+    ['ADGUARD CONFIRMED ✓','FILTER ON ✓','SAFEGUARDS SAVED ✓','REVIEW NOTIFICATIONS BELOW'];
   for (const line of lines) {
     if (!dialog.open) return;
     steps.append(element('span','> ' + line,'ok'));
@@ -169,6 +138,8 @@ async function loadStats(quiet) {
     const data = await guardRead('status',quiet);
     if (request !== statsRequest) return;
     guardOn = data.protection;
+    adultActive=data.controls.adult===true;
+    guardMessage();
     byId('adguard').classList.toggle('guardOff',guardOn===false);
     byId('chartDemo').hidden = true;
     light('adguard',guardOn === false ? 'off' : guardOn && data.filtering ? 'on' : 'attention','AdGuard protection');
@@ -199,14 +170,19 @@ async function loadStats(quiet) {
   }
 }
 byId('guardPower').onclick = async ()=>{
+  if (adultActive && guardOn) {
+    if (await promptChoice('Adult filter is on','AdGuard powers your adult filter. Turn that filter off using its safeguards first. Open the adult filter now?',false,'Open adult filter')) showPage('adult');
+    return;
+  }
   const enabled = !guardOn;
   if (!await promptChoice('Turn AdGuard ' + (enabled?'on':'off') + '?','This affects all devices using this DNS service. Turning it off pauses filtering for those devices.')) return;
   byId('guardPower').disabled = true;
   try {
+    set('guardHint','Waiting for AdGuard…');
     await api('adguard',{enabled},agh ? {'X-AdGuard':agh} : {});
     await loadStats(false);
   } catch (error) {
-    handleError(error);
+    set('guardHint',error.message);
     byId('guardPower').disabled = false;
   }
 };
@@ -245,9 +221,10 @@ async function speedTest(kind) {
     gauge(kind,null);
     const before=byId(kind+'Rate').querySelector('small')?.textContent;
     await api('lab/'+kind,{});
-    for (let i=0;i<33;i++) {
+    for (let i=0;i<160;i++) {
       const status = await api('lab');
       renderSpeed(status);
+      if (status.busy && status.sample?.kind===kind) gauge(kind,status.sample,true);
       if (!status.busy) {
         const result=status.speeds[kind];
         if (!result || timestamp(result.measured)===before) throw Error('No new reading received. Check the local helper.');
@@ -256,7 +233,7 @@ async function speedTest(kind) {
         await loadHistory();
         return;
       }
-      await new Promise(resolve=>setTimeout(resolve,2000));
+      await new Promise(resolve=>setTimeout(resolve,400));
     }
     throw Error('Test timed out. Reopen the server helper and try again.');
   } catch (error) { set('meterStatus',error.message);handleError(error); }
@@ -303,7 +280,7 @@ async function verifyBlocks(apply=false) {
     const state = !result.matches || (result.count && !result.available) ? 'attention' : result.count ? 'on' : 'off';
     light('boundaries',state,'AdGuard manual website blocks');
     set('liveBlocks',result.count + ' manual blocks in AdGuard. ' +
-      (result.matches ? 'Your choices are saved.' : 'Apply to change this to ' + result.planned + '.') +
+      (result.matches ? 'Your choices are saved.' : 'Sync to change this to ' + result.planned + '.') +
       (!result.available ? ' AdGuard filtering is off.' : ''));
     button.disabled = result.matches;
   } catch (error) {
@@ -314,7 +291,7 @@ async function verifyBlocks(apply=false) {
   }
 }
 byId('applyBlocks').onclick = async ()=>{
-  if (await promptChoice('Apply these blocks to AdGuard?', 'This replaces Good Shepherd’s manual rules for all devices using AdGuard. Other rules stay in place. ' + byId('liveBlocks').textContent)) await verifyBlocks(true);
+  if (await promptChoice('Sync these blocks with AdGuard?', 'This replaces Good Shepherd’s manual rules for all devices using AdGuard. Other rules stay in place. ' + byId('liveBlocks').textContent)) await verifyBlocks(true);
 };
 function renderSwitches() {
   const {catalog,groups,override} = household;

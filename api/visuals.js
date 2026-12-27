@@ -165,6 +165,7 @@ byId('story').onclose = ()=>byId('scene').replaceChildren();
 for (const button of document.querySelectorAll('[data-story]')) {
   button.onclick = ()=>{
     if (button.dataset.story === 'speed') return speedGuide();
+    if (button.dataset.story==='adult') return explainLocks();
     const [title,draw,...copy] = stories[button.dataset.story];
     openStory(title,draw(),copy);
   };
@@ -259,7 +260,7 @@ function speedChart(readings,days) {
   const max = Math.max(1,Math.ceil(good.reduce((n,r)=>Math.max(n,r.down,r.up),0)));
   const x = r=>60+675*Math.min(1,Math.max(0,(Date.parse(r.measured)-start)/(end-start)));
   const y = n=>190-160*n/max;
-  const tick = (cx,cy,text,align='end')=>`<text x="${cx}" y="${cy}" fill="#adc8d3" font-size="15" text-anchor="${align}">${text}</text>`;
+  const tick = (cx,cy,text,align='end')=>`<text x="${cx}" y="${cy}" fill="#adc8d3" font-size="12" font-weight="400" text-anchor="${align}">${text}</text>`;
   let body='';
   for (let i=0;i<=4;i++) {
     const n=max*i/4;
@@ -271,9 +272,9 @@ function speedChart(readings,days) {
       if (!row.down || !row.up) {move=true;continue;}
       path+=(move?'M':'L')+x(row)+' '+y(row[field]);
       move=false;
-      points+=`<circle cx="${x(row)}" cy="${y(row[field])}" r="4" fill="${color}"><title>${timestamp(row.measured)} · ${row[field].toFixed(1)} Mbps</title></circle>`;
+      points+=`<circle cx="${x(row)}" cy="${y(row[field])}" r="2.5" fill="${color}"><title>${timestamp(row.measured)} · ${row[field].toFixed(1)} Mbps</title></circle>`;
     }
-    body+='<path d="'+path+'" stroke="'+color+'" stroke-width="3"/>'+points;
+    body+='<path d="'+path+'" stroke="'+color+'" stroke-width="1.6"/>'+points;
   }
   const dateLabel = ms=>new Date(ms).toLocaleString(undefined,end-start<=86400000?{hour:'numeric',minute:'2-digit'}:{month:'short',day:'numeric',year:'2-digit'});
   body+=tick(60,218,dateLabel(start),'start')+tick(398,218,dateLabel((start+end)/2),'middle')+tick(735,218,'Now');

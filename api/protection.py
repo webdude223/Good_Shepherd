@@ -1,5 +1,6 @@
 """Owner controls for AdGuard parental filtering and delivery of verified changes."""
 import os
+import hashlib
 import re
 import ssl
 import smtplib
@@ -42,11 +43,30 @@ class Settings(BaseModel):
     people: list[Contact] = Field(max_length=12)
 
 
+class Safeguards(BaseModel):
+    timed: bool
+    start: int = Field(ge=0,le=1439)
+    end: int = Field(ge=0,le=1439)
+    days: list[int] = Field(min_length=1,max_length=7)
+    notify: bool
+    location: str = Field(default="",max_length=250)
+    lat: float | None = Field(default=None,ge=-90,le=90)
+    lon: float | None = Field(default=None,ge=-180,le=180)
+    partner: bool
+
+
+def derive(password,salt):
+    return hashlib.scrypt(password.encode(),salt=salt,n=2**17,r=8,p=1,maxmem=256*1024**2).hex()
+
+
 def initialize(db):
     db.execute("""CREATE TABLE IF NOT EXISTS protection (
         singleton BOOLEAN PRIMARY KEY CHECK(singleton), revision INT DEFAULT 1,
         start_min INT DEFAULT 600, end_min INT DEFAULT 1140, people JSONB DEFAULT '[]',
         challenge TEXT, stage INT, expiry TIMESTAMPTZ)""")
+    db.execute("""ALTER TABLE protection ADD COLUMN IF NOT EXISTS options jsonb DEFAULT '{}',
+                  ADD COLUMN IF NOT EXISTS partner_hash text,
+                  ADD COLUMN IF NOT EXISTS domains jsonb NOT NULL DEFAULT '[]'""")
     db.execute("INSERT INTO protection(singleton) VALUES(TRUE) ON CONFLICT DO NOTHING")
     db.execute("""CREATE TABLE IF NOT EXISTS deliveries (
         id BIGSERIAL PRIMARY KEY, channel TEXT, recipient TEXT, enabled BOOLEAN,
@@ -70,11 +90,17 @@ def current(db, call):
     if type(enabled) is not bool:
         raise guard.Error(502,"AdGuard could not verify the filter.")
     now = datetime.now(ZONE)
-    return row, dict(enabled=enabled, protection=status.get("protection_enabled"),
+    options = row["options"] or {}
+    start,end=row["start_min"],row["end_min"]
+    # An overnight window belongs to the day it starts.
+    weekday=(now.weekday()-int(start>end and now.hour*60+now.minute<end))%7
+    allowed=not options.get("timed",True) or (
+        weekday in options.get("days",range(7)) and within(start,end,now))
+    return row, dict(options=options,partner=bool(row["partner_hash"]),domains=row["domains"],enabled=enabled, protection=status.get("protection_enabled"),
                      revision=row["revision"], start=row["start_min"], end=row["end_min"],
                      people=row["people"], zone=ZONE.key, channels=channels(),
                      waiting=db.execute("SELECT count(*) AS n FROM deliveries").fetchone()["n"],
-                     allowed=within(row["start_min"],row["end_min"],now))
+                     allowed=allowed)
 
 
 def configure(db, call, body):
@@ -112,15 +138,76 @@ def change(db, call, body):
         db.execute("""UPDATE protection SET challenge=%s,stage=%s,
                       expiry=now()+interval '2 minutes'""",(challenge,(body.step+1) if body.enabled else -(body.step+1)))
         return {"challenge":challenge}
+    options = row["options"] or {}
+    if body.enabled:
+        if state["protection"] is False:
+            raise guard.Error(409,"Enable AdGuard protection first.")
+        settings=body.safeguards
+        if settings:
+            if settings.start==settings.end or not set(settings.days).issubset(range(7)):
+                raise guard.Error(400,"Choose a valid unlock window and weekdays.")
+            if settings.notify and not state["people"]:
+                raise guard.Error(400,"Add a partner first or turn off notifications.")
+            options=settings.model_dump()
+            secret=None
+            if settings.partner:
+                if len(body.password)<10:
+                    raise guard.Error(400,"Use at least 10 characters for the partner password.")
+                salt=secrets.token_bytes(16)
+                secret=salt.hex()+":"+derive(body.password,salt)
+            db.execute("""UPDATE protection SET options=%s,start_min=%s,end_min=%s,partner_hash=%s""",
+                       (Jsonb(options),settings.start,settings.end,secret))
+        elif row["partner_hash"]:
+            raise guard.Error(409,"Set up the partner password again before enabling.")
+    elif row["partner_hash"]:
+        salt,expected=row["partner_hash"].split(":")
+        if not secrets.compare_digest(derive(body.password,bytes.fromhex(salt)),expected):
+            raise guard.Error(403,"That partner password does not match.")
+        db.execute("UPDATE protection SET partner_hash=NULL")
     guard.change(call,"adult","",body.enabled)
     db.execute("UPDATE protection SET challenge=NULL,revision=revision+1")
-    for person in state["people"]:
+    for person in state["people"] if options.get("notify",True) else []:
         for key in ("email","phone"):
             if person[key]:
                 db.execute("INSERT INTO deliveries(channel,recipient,enabled) VALUES (%s,%s,%s)",
                            (key,person[key],body.enabled))
     activity.log(db,"admin","Adult content filter turned " + ("on" if body.enabled else "off"))
     return {"verified":True}
+
+
+def edit_domain(db,call,domain,remove):
+    if not guard.domain_pattern.fullmatch(domain):
+        raise guard.Error(400,"Enter a website address such as example.org.")
+    row,state=current(db,call)
+    if remove and state["enabled"]:
+        raise guard.Error(409,"Turn off adult filtering before removing a site.")
+    domains=set(row["domains"])
+    if remove and domain not in domains:
+        raise guard.Error(404,"This site is not on your list.")
+    # Manage a separate rule type so a boundary sync or existing manual rule
+    # can never accidentally remove or adopt this entry.
+    rule="||"+domain+"^$important"
+    with guard.writes:
+        config=call("filtering/status")
+        original=guard.rules(config)
+        if not remove and (not config.get("enabled") or not state["protection"]):
+            raise guard.Error(409,"Enable AdGuard protection and filtering before adding a site.")
+        if domain not in domains and rule in original:
+            raise guard.Error(409,"AdGuard already manages this exact rule.")
+        if remove:
+            domains.remove(domain)
+            updated=[r for r in original if r!=rule]
+        else:
+            domains.add(domain)
+            updated=original if rule in original else original+[rule]
+        if updated!=original:
+            if guard.rules(call("filtering/status"))!=original:
+                raise guard.Error(409,"Rules changed. Refresh and retry.")
+            call("filtering/set_rules",{"rules":updated})
+            if guard.rules(call("filtering/status"))!=updated:
+                raise guard.Error(502,"Review the rule in AdGuard before trying again.")
+        db.execute("UPDATE protection SET domains=%s,revision=revision+1,challenge=NULL",(Jsonb(sorted(domains)),))
+        activity.log(db,"admin","Updated the adult filter blocklist")
 
 
 def send(row):

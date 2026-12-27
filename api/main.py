@@ -170,7 +170,12 @@ def update(body: Change, request: Request):
     call("status")
     with database() as db:
         activity.log(db, "admin", f"DNS {body.kind} change requested")
-    guard.change(call, body.kind, body.target, body.enabled)
+    with database() as db:
+        if body.kind in ("allow","block"):
+            protected=db.execute("SELECT domains FROM protection FOR UPDATE").fetchone()["domains"]
+            if any(body.target==d or body.target.endswith("."+d) or d.endswith("."+body.target) for d in protected):
+                raise guard.Error(409,"Review this website in the adult filter blocklist first.")
+        guard.change(call, body.kind, body.target, body.enabled)
     with database() as db:
         activity.log(db, "admin", f"DNS {body.kind} change verified")
     return {"verified": True}
@@ -559,7 +564,7 @@ def console():
 
 
 @app.get("/server/{asset}", include_in_schema=False)
-def console_asset(asset: Literal["console.js","console.css","home.js","land.json","map.js","family.js","visuals.js","interactions.js"]):
+def console_asset(asset: Literal["console.js","console.css","home.js","land.json","map.js","family.js","visuals.js","interactions.js","controls.js","brands.js"]):
     return FileResponse(Path(__file__).with_name(asset))
 
 
@@ -571,7 +576,7 @@ class Instruction(BaseModel):
 
 class DashboardInstruction(Instruction):
     page: Literal["overview","adguard","vpn","adult","assistant","boundaries","shepherd","apps",
-                  "activity","log","approvals","notifications","advanced","adguardApp"] | None = None
+                  "account","activity","log","approvals","notifications","advanced","adguardApp"] | None = None
 
 
 class Decision(BaseModel):
@@ -585,11 +590,12 @@ class AlertDecision(BaseModel):
 
 
 PAGE_HELP = {
+    "account":"Save your name, profile picture and contact information here. Set the map pin while at your network location. Plan speed lives in server settings.",
     "overview":"Overview summarizes your network. Choose widgets changes what appears here. Refresh updates readings without signing you out.",
     "adguard":"AdGuard checks address lookups. A website can ask your browser to fetch ads after it loads. Blocked by rules counts stopped lookups, including repeated attempts. The power switch affects devices that use AdGuard.",
     "adguardApp":"This is AdGuard Home. Its controls change DNS filtering directly. Use Back to Good Shepherd to return.",
     "advanced":"Advanced tools include custom rules, device profiles and detailed DNS monitoring. Use Back to Good Shepherd to return.",
-    "vpn":"This is a test between two programs on your Mac. Houston and Miami illustrate a route. Start and Stop only affect the test. Internet speed includes Wi-Fi. VPN speed measures local transfers. The example graph uses made-up readings.",
+    "vpn":"This is a test between two programs on your Mac. The two pins identify local programs, not remote servers. Start and Stop only affect the test. Internet speed includes Wi-Fi. VPN speed measures local transfers. The example graph uses made-up readings.",
     "adult":"Protection blocks known adult sites. Saved partners are notified after a confirmed change. The unlock window limits when you can turn it off. Practice sends nothing.",
     "boundaries":"Move websites into Included, save, turn on the group and apply to AdGuard. Follow schedule restores the group switches. Automatic hours are a preview.",
     "assistant":"Ask me about your network. I can propose changes, but you decide whether to approve them.",
@@ -597,7 +603,7 @@ PAGE_HELP = {
     "approvals":"Review proposed changes here. Approve only the changes you want.",
     "notifications":"Acknowledge an alert to mark it seen. Resolve it when the issue is fixed.",
     "shepherd":"Here you can review saved devices and unusual lookup activity. Sample devices show simulated traffic.",
-    "apps":"Settings controls your profile, plan speed and how often services are checked.",
+    "apps":"Settings controls your plan speed and how often services are checked.",
     "activity":"Activity shows recorded events by date. Use Search to narrow the list."
 }
 
@@ -804,6 +810,8 @@ class Toggle(BaseModel):
     enabled: StrictBool
     revision: int
     step: Literal[0,1,2]
+    safeguards: Optional[protection.Safeguards] = None
+    password: str = Field(default="",max_length=128,repr=False)
     challenge: str = Field(default="",pattern=r"^[a-zA-Z0-9_-]{0,43}$")
 
 
@@ -813,7 +821,30 @@ def toggle_filter(body: Toggle, request: Request):
     if body.enabled and body.step == 2:
         raise guard.Error(400,"Invalid confirmation.")
     with database() as db:
-        return protection.change(db,call,body)
+        if (not body.enabled and body.step == 2 and
+                db.execute("SELECT partner_hash FROM protection FOR UPDATE").fetchone()["partner_hash"]):
+            attempts=cache.incr("partner:attempts")
+            if attempts==1:
+                cache.expire("partner:attempts",300)
+            if attempts>5:
+                raise guard.Error(429,"Too many attempts. Try again in five minutes.")
+        result=protection.change(db,call,body)
+        if result.get("verified") and not body.enabled:
+            cache.delete("partner:attempts")
+        return result
+
+
+class AdultDomain(BaseModel):
+    domain: str = Field(max_length=253)
+    remove: StrictBool = False
+
+
+@app.post("/owner/filter/domain")
+def adult_domain(body: AdultDomain, request: Request):
+    call=parental_client(request)
+    with database() as db:
+        protection.edit_domain(db,call,body.domain.strip().lower(),body.remove)
+    return {"saved":True}
 
 
 @app.get("/owner/log")
@@ -902,6 +933,7 @@ class Speed(BaseModel):
 class WorkerState(BaseModel):
     running: StrictBool
     speed: Optional[Speed] = None
+    sample: Optional[Speed] = None
 
 
 @app.post("/vpn-worker")
@@ -911,6 +943,8 @@ def worker_poll(body: WorkerState, request: Request):
             request.headers.get("authorization","").encode(),("Bearer "+secret).encode()):
         raise guard.Error(401,"VPN helper credential required.")
     cache.set("lab:state","running" if body.running else "stopped",ex=12)
+    if body.sample and cache.get("lab:busy")==body.sample.kind.encode():
+        cache.set("lab:sample",body.sample.model_dump_json(),ex=4)
     if body.speed and cache.get("lab:busy") == body.speed.kind.encode():
         result = dict(body.speed.model_dump(),measured=datetime.now(timezone.utc).isoformat())
         if body.speed.kind == "internet":
@@ -918,7 +952,7 @@ def worker_poll(body: WorkerState, request: Request):
                 history.save(db,result)
         with cache.pipeline() as pipeline:
             pipeline.set("lab:"+body.speed.kind,json.dumps(result),ex=86400)
-            pipeline.delete("lab:busy")
+            pipeline.delete("lab:busy","lab:sample")
             pipeline.execute()
     action = cache.getdel("lab:action")
     return {"action":action.decode() if action else None}
@@ -933,7 +967,7 @@ def lab_state(request: Request):
         with database() as db:
             speeds["internet"] = db.execute("SELECT * FROM speed_history ORDER BY measured DESC LIMIT 1").fetchone()
     return {"worker":state.decode() if state else None,"probe":tunnel.status(),
-            "speeds":speeds,"busy":cache.get("lab:busy")}
+            "speeds":speeds,"busy":cache.get("lab:busy"),"sample":json.loads(cache.get("lab:sample") or "null")}
 
 
 @app.post("/owner/lab/{action}")
@@ -967,7 +1001,19 @@ def get_household(request: Request):
 def set_profile(body: personal.Profile, request: Request):
     delegation.authorize(request,"owner")
     with database() as db:
-        db.execute("UPDATE household SET profile=%s",(Jsonb(body.model_dump()),))
+        db.execute("UPDATE household SET profile=%s || jsonb_build_object('plan',profile->'plan')",(Jsonb(body.model_dump()),))
+    return {"saved":True}
+
+
+class PlanSpeed(BaseModel):
+    plan: int = Field(ge=0,le=100000)
+
+
+@app.post("/owner/plan")
+def save_plan(body:PlanSpeed,request:Request):
+    delegation.authorize(request,"owner")
+    with database() as db:
+        db.execute("UPDATE household SET profile=jsonb_set(profile,'{plan}',to_jsonb(%s::int))",(body.plan,))
     return {"saved":True}
 
 
@@ -1018,7 +1064,7 @@ def boundary_blocks(request: Request, revision: Optional[int] = None):
             domains.update(r["host"] for r in db.execute("SELECT host FROM site_schedules").fetchall())
         if current["override"] != "allow":
             for group in groups:
-                domains.update(current["selected"].get(group, personal.GROUPS[group]))
+                domains.update(current["selected"].get(group, personal.catalog(current["custom"])[group]))
         result = guard.sync_blocks(call,domains,apply)
         if apply:
             activity.log(db,"admin",f"Applied {len(domains)} Good Shepherd DNS blocks")

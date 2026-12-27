@@ -6,6 +6,7 @@ const toolView = byId('external');
 const frame = byId('toolFrame');
 let previousFocus;
 function activeContext() {
+  if (!byId('profilePanel').hidden) return 'account';
   if (!toolView.hidden) return toolView.dataset.context;
   if (page==='assistant') {
     const tab=document.querySelector('[data-sub][aria-pressed=true]')?.dataset.sub;
@@ -17,7 +18,7 @@ function updateContext() {
   const key=activeContext();
   const title=document.querySelector('[data-page="'+key+'"],[data-sub="'+key+'"]')?.textContent ||
     {activity:'Activity',advanced:'Advanced tools',adguardApp:'AdGuard Home'}[key];
-  set('contextLabel','Viewing '+title+' · Only the panel name goes with your question.');
+  set('contextLabel','Viewing '+(!byId('profilePanel').hidden?'Account settings':title)+' · Only the panel name goes with your question.');
 }
 function toggleDrawer(open) {
   drawer.hidden=!open;
@@ -79,6 +80,8 @@ function groupSites(name) {
 }
 function chooseSites(name,sites) {
   const chosen=new Set(groupSites(name));
+  const custom=[...(household.custom||[])];
+  sites=sites.slice();
   const revision=household.revision;
   const grid=element('div','','siteGrid');
   const save=element('button','Save choices','primary');
@@ -93,15 +96,14 @@ function chooseSites(name,sites) {
         const tile=element('button','','siteChoice');
         tile.title=included?'Remove from this block':'Include in this block';
         tile.setAttribute('aria-label',label+' · '+tile.title);
-        const mark=symbolFor(type);
-        const letters={'Facebook':'f','X':'X','Reddit':'r','Netflix':'N','Hulu':'h','Disney+':'D','Max':'M','Peacock':'P','Slack':'#'};
-        if (letters[label]) mark.replaceChildren(element('strong',letters[label]));
+        const mark=siteBrand(domain,type);
         const copy=element('span',label);
         copy.append(element('small',domain));
         tile.append(mark,copy,element('b',included?'←':'→'));
         tile.onclick=()=>{
           if (included) chosen.delete(domain); else chosen.add(domain);
           render();
+          message.prepend('Unsaved choices. ');
           [...grid.querySelectorAll('button')].find(b=>b.getAttribute('aria-label').startsWith(label+' ·'))?.focus();
         };
         column.append(tile);
@@ -109,17 +111,38 @@ function chooseSites(name,sites) {
       if (column.children.length===1) column.append(element('p','No sites here'));
       grid.append(column);
     }
-    message.textContent=chosen.size+' of '+sites.length+' included. '+(!chosen.size?'Saving will turn this group off.':'Apply to AdGuard after saving to change live rules.');
+    message.textContent=chosen.size+' of '+sites.length+' included. '+(!chosen.size?'Saving will turn this group off.':'Sync with AdGuard after saving to change live rules.');
   };
   render();
   openStory(name,grid,['Select a site to move it between columns. Other rules may still block it.']);
-  byId('scene').append(message,save);
+  if (name==='Social media') {
+    const form=element('form','','line');
+    const field=element('input','');
+    field.placeholder='Another site, e.g. example.org';
+    field.setAttribute('aria-label','Another social website');
+    field.required=true;
+    form.append(field,element('button','Add site'));
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const domain=cleanDomain(field.value);
+      if (!domain || sites.includes(domain)) {message.textContent='Enter a new website address.';return;}
+      sites.push(domain);custom.push(domain);chosen.add(domain);field.value='';
+      render();message.prepend('Unsaved choices. ');
+    };
+    byId('scene').append(form);
+  }
+  byId('scene').append(message);
+  const buttons=element('div','','actions');
+  const close=element('button','Close');
+  close.onclick=()=>byId('story').close();
+  buttons.append(close,save);
+  byId('scene').append(buttons);
   save.onclick=async()=>{
     save.disabled=true;
     grid.inert=true;
     try {
       const groups=household.groups.filter(group=>group!==name || chosen.size);
-      await api('switches',{revision,groups,override:household.override,selected:{...household.selected,[name]:[...chosen]}});
+      await api('switches',{revision,groups,custom,override:household.override,selected:{...household.selected,[name]:[...chosen]}});
       await schedules();
       if (save.isConnected) byId('story').close();
     } catch(error) {
@@ -144,13 +167,15 @@ function plotInternet(data,days) {
 }
 byId('sampleSpeeds').onclick=()=>{sampleHistory=!sampleHistory;loadHistory().catch(handleError);};
 
-function gauge(kind,result) {
+let needle=-135;
+function gauge(kind,result,live=false) {
   const name=kind==='internet'?'Internet':'Local VPN';
   set('meterTitle',name+' speed test');
   const color=kind==='internet'?'#62f3d4':'#c5b6ff';
   const marks=[0,5,10,25,50,100,250,500,1000];
   const angle=i=>-135+270*i/8;
   const value=result?.down;
+  if (!result) needle=-135;
   const idx=marks.findIndex(n=>n>=value);
   const step=!value?0:idx<0?8:idx-1+(value-marks[idx-1])/(marks[idx]-marks[idx-1]);
   const ring='M58.58 341.42A200 200 0 1 1 341.42 341.42';
@@ -162,14 +187,15 @@ function gauge(kind,result) {
     `<defs><linearGradient id="aqua" x2="1" y2=".3"><stop stop-color="#00baff"/><stop offset="1" stop-color="${color}"/></linearGradient></defs>
     <g transform="translate(20 16) translate(200 200) scale(.88) translate(-200 -200)">
     <path d="${ring}" stroke="#273346" stroke-width="24" stroke-linecap="round"/>
-    <path d="${ring}" stroke="url(#aqua)" stroke-width="24" stroke-linecap="round" pathLength="100" stroke-dasharray="${value?step*12.5:0} 100" class="${result?'':'waiting'}"/></g>${ticks}
+    <path d="${ring}" stroke="url(#aqua)" stroke-width="24" stroke-linecap="round" pathLength="100" stroke-dasharray="${value?step*12.5:0} 100" /></g>${ticks}
     <g transform="translate(220 216)"><g transform="rotate(${angle(step)})">
     <path d="M-5 0L0 -119 5 0Z" fill="#eef6fa"/><circle r="9" fill="${color}"/>
-    ${value?'<animateTransform attributeName="transform" type="rotate" from="-135" to="'+angle(step)+'" dur=".85s"/>':''}</g></g>
+    ${value?'<animateTransform attributeName="transform" type="rotate" from="'+needle+'" to="'+angle(step)+'" dur=".34s"/>':''}</g></g>
     <text x="220" y="297" text-anchor="middle" fill="white" font-size="38">${value?value.toFixed(1):'—'}</text>
     <text x="220" y="325" text-anchor="middle" fill="${color}" font-size="16">Download · Mbps</text>`);
+  needle=angle(step);
   byId('dial').replaceChildren(svg);
-  set('meterStatus',result?(value?'Upload · '+result.up.toFixed(1)+' Mbps':'Test failed. Try again.'):'Measuring… The needle will move when the test reports its result.');
+  set('meterStatus',live?(kind==='internet'?'Live Mac traffic · ':'Live tunnel sample · ')+'Upload '+result.up.toFixed(1)+' Mbps':result?(value?'Upload · '+result.up.toFixed(1)+' Mbps':'Test failed. Try again.'):'Starting test… Waiting for the first reading.');
   if (!result) {
     set('meterResults','');
     byId('meter').showModal();
@@ -266,7 +292,7 @@ function guidePicture(i) {
   return vector('0 0 600 194',Object.keys(guide)[i],art);
 }
 function sampleScene(key) {
-  if (key==='limits') return guidePicture(1);
+  if (key==='limits') return boundaryArt();
   if (key==='ai') return vector('0 0 600 180','Sample conversation',panel(221,13,363,55,'#235c52')+
     caption(403,47,'What does this page do?')+panel(15,86,450,78)+caption(240,118,'You’re looking at Internet Boundaries.')+caption(240,144,'Choose a site group to take a break.'));
   if (key==='devices') return vector('0 0 600 180','Sample activity spike',caption(194,37,'Printer · example requests')+

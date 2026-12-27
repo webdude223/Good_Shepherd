@@ -56,6 +56,7 @@ function action(parent, label, callback) {
 }
 
 function showPage(name) {
+  if (!byId('profilePanel').hidden) viewAccount(false);
   if (name === 'adult') rotateVerse();
   page = name;
   updateContext();
@@ -202,7 +203,8 @@ async function refresh() {
       byId('talk').hidden = false;
       const first = !byId('login').hidden;
       byId('login').hidden = true;
-      byId('workspace').hidden = byId('logout').hidden = false;
+      byId('workspace').hidden = !byId('profilePanel').hidden;
+      byId('logout').hidden=false;
       if (first) {
         await loadHousehold();
         loadStats(true);
