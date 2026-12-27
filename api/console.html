@@ -6,11 +6,11 @@
 <title>Server console · Digital Sovereignty</title>
 <link rel="stylesheet" href="/server/console.css">
 <script defer src="/server/console.js"></script>
-</head>
+<script defer src="/server/map.js"></script><script defer src="/server/home.js"></script></head>
 <body>
 <header><div class="wrap line">
   <div class="brand"><span class="mark">DS</span> Digital Sovereignty</div>
-  <div class="line"><a href="/">Network dashboard ↗</a><button id="logout" hidden>Lock</button></div>
+  <div class="line"><button id="talk" class="primary" data-go="assistant" hidden>✦ Talk to AI</button><button id="logout" hidden>Lock</button></div>
 </div></header>
 <main class="wrap">
 <section id="login">
@@ -23,37 +23,74 @@
 </section>
 <p id="notice" role="status"></p>
 <div id="workspace" hidden>
-  <nav aria-label="Console">
+  <nav aria-label="Applications">
     <button data-page="overview" aria-current="page">Overview</button>
-    <button data-page="activity">Activity</button>
-    <button data-page="approvals">Approvals <span id="badge"></span></button>
-    <button data-page="apps">Applications</button>
-    <button id="refresh">Refresh ↻</button>
+    <button data-page="adguard">AdGuard</button>
+    <button data-page="vpn">VPN</button>
+    <button data-page="adult">Adult filter</button>
+    <button data-page="assistant">AI administrator</button>
+    <button data-page="boundaries">Internet boundaries</button>
+    <button data-page="shepherd">Good Shepherd</button>
+    <button data-page="apps">Settings</button>
   </nav>
+  <div class="line tools"><small id="stamp"></small><button id="refresh">Refresh ↻</button></div>
   <div id="overview">
-    <div class="hero"><small id="stamp"></small><h1 id="headline"></h1><p id="health"></p></div>
-    <div id="metrics"></div>
-    <div class="columns">
-      <div>
-        <section><h2>Service health</h2><div id="services"></div><p id="sampling"></p></section>
-        <section><div class="line"><h2>Network</h2><a href="/">Open Monitor ↗</a></div>
-          <p id="network"></p><button id="sample">Collect DNS sample</button><p id="dnsNote" role="status"></p>
-          <details><summary id="inventory"></summary><div id="devices"></div></details>
-        </section>
-      </div>
-      <div>
-        <section><h2>Server adviser</h2>
-          <form id="ask"><label for="question">Ask a question or propose a change</label>
-            <div class="line"><input id="question" maxlength="400" required autocomplete="off" placeholder="What went down today?"><button class="primary">Send</button></div>
-          </form>
-          <div class="chips"><button>Server health</button><button>Daily report</button><button>Network status</button></div>
-          <div id="answer" role="status"></div>
-          <details><summary>Supported changes</summary><p>Rename Kitchen TV to Den<br>Set profile for Kitchen TV to Guest<br>Block gaming after 9 PM for Trusted</p>
-          <p>Use saved device names. Each change requires approval. Profiles and schedules are simulated.</p></details>
-        </section>
-        <section><h2>Open alerts</h2><div id="alerts"></div></section>
-      </div>
+    <div class="line"><h1>Your network</h1><button id="pick">Choose widgets</button></div>
+    <div id="choices" hidden></div>
+    <div id="widgets">
+      <section data-widget="AI administrator"><small>Digital intelligence</small><h2>How can I help?</h2><p id="aiState"></p><button class="primary" data-go="assistant">✦ Talk to AI</button></section>
+      <section data-widget="AdGuard"><small>AdGuard</small><h2 id="dnsTitle">DNS protection</h2><p id="network"></p><button data-go="adguard">View activity →</button></section>
+      <section data-widget="Good Shepherd"><small>Good Shepherd</small><h2 id="inventory"></h2><p>Review devices and unusual requests.</p><button data-go="shepherd">View devices →</button></section>
+      <section data-widget="Adult filter"><small>Adult content filter</small><h2 id="adultTitle">Check filter status</h2><p>Manage your unlock window and accountability contacts.</p><button data-go="adult">Open filter →</button></section>
+      <section data-widget="VPN"><small>VPN</small><h2>Local test only</h2><p id="vpnSummary"></p><button data-go="vpn">View connection →</button></section>
+      <section data-widget="Alerts"><small>Notifications</small><h2 id="alertCount"></h2><p id="firstAlert"></p><button id="readAlerts">Review alerts →</button></section>
     </div>
+  </div>
+  <section id="connect" hidden><h2>Connect AdGuard</h2><p>Use your AdGuard login for live DNS information and filter controls.</p>
+    <form id="aghForm" class="line"><input id="user" required autocomplete="username" placeholder="Username" aria-label="AdGuard username"><input id="pass" required type="password" placeholder="Password" aria-label="AdGuard password" autocomplete="current-password"><button>Connect</button></form>
+  </section>
+  <div id="adguard" hidden><h1>AdGuard</h1><section><h2 id="protection">DNS protection</h2><div id="dnsStats"></div><div class="line"><button id="sample">Collect DNS sample</button><a href="/">Manage rules &amp; blocklists ↗</a></div><p id="dnsNote"></p></section>
+    <section><div class="line"><h2>Recent DNS requests</h2><button id="requests">Show latest 25</button></div><div id="domains"></div></section>
+  </div>
+  <div id="vpn" hidden>
+    <section class="mapPanel">
+      <canvas id="map" aria-label="VPN endpoint map"></canvas><small id="mapMode">Example route</small>
+      <div class="mapHeading"><small>WireGuard · Local test</small><h1 id="vpnState">Checking tunnel…</h1><span id="roundtrip"></span></div>
+      <div id="vpnControls"></div>
+    </section>
+    <section class="line"><div><h2 id="mapTitle">Route preview · Houston to Miami</h2>
+      <p id="mapNote">Example locations. Both test endpoints run on this Mac. Your browser uses its usual connection.</p></div>
+      <button id="locate">Show my location</button></section>
+    <div class="columns"><section><small>Test client</small><h2>10.77.0.2</h2></section><section><small>Test server</small><h2>10.77.0.1</h2></section></div>
+  </div>
+  <div id="adult" hidden><h1>Adult content filter</h1>
+    <section><div class="line"><h2 id="filterState">Checking AdGuard…</h2><button id="toggle" class="primary" disabled>Turn on</button></div>
+    <p id="filterNote"></p><pre id="terminal"></pre></section>
+    <div id="filterSettings" hidden>
+    <section><h2>Unlock window</h2><p id="zone"></p><form class="line" id="windowForm"><label>From<input type="time" id="start" required></label><label>Until<input type="time" id="end" required></label><button>Save window</button></form></section>
+    <section><div class="line"><h2>Accountability <span id="count"></span></h2><button id="add">+ Add new person</button></div><p id="delivery"></p><div id="people"></div>
+    <form id="person" hidden><label>Name (optional)<input id="name" maxlength="80"></label><label>Email<input id="email" type="email" maxlength="254"></label><label>Mobile number with country code<input id="phone" type="tel" placeholder="+15555550123"></label><label>Photo (optional)<input type="file" id="photo" accept="image/jpeg,image/png,image/webp"></label><button>Save person</button> <button type="button" id="discard">Cancel</button></form></section>
+    </div><section><h2>Location lock</h2><p>Planned for mobile. Choose a place you must visit before turning off the filter.</p><button disabled>Set location · Coming later</button></section>
+  </div>
+  <dialog id="prompt"><h2 id="promptTitle"></h2><p id="promptText"></p><form method="dialog" class="line"><button value="no" autofocus>No</button><button value="yes" id="yes">Yes</button></form></dialog>
+  <div id="assistant" hidden><h1>AI administrator</h1>
+    <div class="line sub"><button data-sub="chat">Chat</button><button data-sub="log">AI log</button><button data-sub="notifications">Notifications</button><button data-sub="approvals">Approvals <span id="badge"></span></button></div>
+    <section id="chat"><div id="answer" role="log"><p>Ask about your network or propose a change. I’ll ask before saving changes.</p></div>
+      <div class="chips"><button>Server health</button><button>Daily report</button><button>Network status</button><button>Any alerts?</button></div>
+      <form id="ask" class="line"><input id="question" maxlength="400" required autocomplete="off" placeholder="Message your AI administrator…" aria-label="Message your AI administrator"><button class="primary">Send</button></form>
+    </section><section id="log" hidden></section><section id="notifications" hidden><h2>Open alerts</h2><div id="alerts"></div></section>
+    <div id="approvals" hidden><p>Only you can approve changes. Review proposals within five minutes.</p><div id="queue"></div></div>
+  </div>
+  <div id="boundaries" hidden><div class="line"><h1>Internet boundaries</h1><a href="/#boundaries">Social categories &amp; cooldowns ↗</a></div>
+    <section><h2>Daily website schedules</h2><p>Preview in this browser’s local time. Device enforcement requires a connected browser or device agent.</p>
+    <form id="site" class="line"><label>Website<input id="host" placeholder="example.org" required></label><label>Block from<input id="from" value="22:00" type="time" required></label><label>Until<input id="until" value="07:00" type="time" required></label><button>Save schedule</button></form><div id="sites"></div></section>
+    <section><h2>Activity</h2><p>See recorded DNS blocks and administrative changes in your daily report.</p><button data-go="activity">View activity</button></section>
+  </div>
+  <div id="shepherd" hidden><div class="line"><h1>Good Shepherd</h1><a href="/#devices">Manage devices ↗</a></div>
+    <p>Groups follow saved profiles. DNS activity shows recent requests. Live network membership, bandwidth and local connections need router data.</p>
+    <div id="groups"></div><section id="deviceDetail" hidden></section>
+    <section><h2>Alert settings</h2><form id="limits"><label>Requests per minute<input type="number" id="burst" min="1" max="500" required></label><label>Blocks in 15 minutes<input type="number" id="blocks" min="1" max="500" required></label><label><input type="checkbox" id="unknown"> Alert on unfamiliar addresses</label><button>Save alerts</button></form><p>Safe Browsing flags always trigger alerts when sampled.</p></section>
+    <a href="/#monitor">View live DNS clients and request patterns ↗</a>
   </div>
   <div id="activity" hidden>
     <h1>Activity</h1>
@@ -63,8 +100,7 @@
       <div class="line"><button id="prev">Previous</button><button id="next">Next</button></div>
     </section>
   </div>
-  <div id="approvals" hidden><h1>Approvals</h1><p>Review each proposal before it expires. Only the owner can approve changes.</p><div id="queue"></div></div>
-  <div id="apps" hidden><h1>Applications</h1><section id="catalog"></section><section><h2>Configuration</h2><div id="config"></div></section></div>
+  <div id="apps" hidden><div class="line"><h1>Server settings</h1><button data-go="activity">Activity log</button></div><h2 id="headline"></h2><p id="health"></p><div id="metrics"></div><section><h2>Service health</h2><div id="services"></div><p id="sampling"></p></section><section id="catalog"></section><section><h2>Configuration</h2><div id="config"></div></section></div>
 </div>
 </main>
 </body></html>

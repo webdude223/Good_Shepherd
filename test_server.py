@@ -3,7 +3,7 @@ import os
 import sys
 import unittest
 from datetime import datetime, timedelta, timezone
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 if __name__ == "__main__" and os.path.isfile("/app/main.py"):
@@ -41,11 +41,12 @@ class DatabaseTests(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.db.execute("SET LOCAL search_path TO pg_temp")
         for table in ("service_incidents","service_monitor","activity","delegations","devices",
-                      "boundary_rules","boundary_events"):
+                      "boundary_rules","boundary_events","shepherd_settings","protection","deliveries","device_seen"):
             self.db.execute(f"CREATE TEMP TABLE {table} (LIKE public.{table} INCLUDING ALL)")
         for table in ("activity","service_incidents","boundary_events"):
             self.db.execute(f"ALTER TABLE {table} ALTER COLUMN id DROP DEFAULT")
             self.db.execute(f"ALTER TABLE {table} ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY")
+        self.db.execute("INSERT INTO shepherd_settings(singleton) VALUES(TRUE)")
         self.now = datetime.now(timezone.utc)
 
     def test_outage(self):
@@ -69,7 +70,7 @@ class DatabaseTests(unittest.TestCase):
         ip = "192.0.2.55"
         device = dict(address=ip,id=uuid4())
         sample = dict(queries=[64],blocked=[10],skipped=0,capped=False,clients=[
-            dict(address=ip,name="Private",queries=64,blocked=10,threats=1,last_minute=64)])
+            dict(address=ip,name="Private",queries=64,blocked=10,threats=1,last_minute=64,last_seen=int(self.now.timestamp()))])
         for _ in range(2):
             activity.network(self.db,sample,[device],True)
         alerts = activity.alerts(self.db)
@@ -91,6 +92,50 @@ class DatabaseTests(unittest.TestCase):
         incidents.record(self.db, {"redis":"ready"}, self.now+timedelta(minutes=3),30)
         row = self.db.execute("SELECT interval_seconds FROM service_monitor").fetchone()
         self.assertEqual(row["interval_seconds"],120)
+
+    def test_filter_lock(self):
+        protection = main.protection
+        self.db.execute("INSERT INTO protection(singleton) VALUES(TRUE)")
+        call = Mock(return_value={"enabled":True,"protection_enabled":True})
+        person = dict(name="Test", email="test@example.org", phone="+12025550100")
+        with self.assertRaises(ValueError):
+            protection.Settings(revision=1,start=600,end=1140,people=[person]*13)
+        body = protection.Settings(revision=1,start=600,end=1140,people=[person])
+        protection.configure(self.db,call,body)
+        body.revision = 2
+        body.start = 0
+        with self.assertRaises(guard.Error):
+            protection.configure(self.db,call,body)
+        for hour, expected in [(9,False),(10,True),(18,True),(19,False)]:
+            self.assertEqual(protection.within(600,1140,self.now.replace(hour=hour)),expected)
+        toggle = main.Toggle(revision=2,step=0,enabled=False)
+        with patch.object(protection,"within",return_value=False):
+            with self.assertRaises(guard.Error):
+                protection.change(self.db,call,toggle)
+        with patch.object(protection,"within",return_value=True), patch.object(guard,"change") as change:
+            first = protection.change(self.db,call,toggle)
+            toggle.challenge = first["challenge"]
+            toggle.step = 2
+            with self.assertRaises(guard.Error):
+                protection.change(self.db,call,toggle)
+            toggle.step = 1
+            second = protection.change(self.db,call,toggle)
+            change.assert_not_called()
+            toggle.step = 2
+            toggle.challenge = second["challenge"]
+            protection.change(self.db,call,toggle)
+            change.assert_called_once_with(call,"adult","",False)
+            with self.assertRaises(guard.Error):
+                protection.change(self.db,call,toggle)
+            call.return_value = {"enabled":False}
+            toggle = main.Toggle(revision=3,step=0,enabled=True)
+            toggle.challenge = protection.change(self.db,call,toggle)["challenge"]
+            toggle.step = 1
+            protection.change(self.db,call,toggle)
+            self.assertEqual(change.call_count,2)
+        rows = self.db.execute("SELECT enabled,channel FROM deliveries").fetchall()
+        self.assertEqual({(r["enabled"],r["channel"]) for r in rows},
+                         {(state,channel) for state in (True,False) for channel in ("email","phone")})
 
     def test_approval(self):
         identifier = uuid4()

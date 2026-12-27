@@ -63,3 +63,53 @@ details {margin-top:14px; font-size:14px}
   #refresh {margin-left:0}
   header {padding:12px 0}
 }
+nav {margin-bottom:10px}
+.tools {margin-bottom:15px}
+.tools button,.sub button {font-size:13px;padding:6px 10px}
+#widgets {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px;margin:20px 0}
+#widgets section {margin:0;display:flex;flex-direction:column;align-items:flex-start}
+#widgets section:first-child {background:linear-gradient(145deg,#153932,#10222b);border-color:#30685b}
+#widgets h2 {font-size:23px;margin:16px 0 0}
+#widgets p {margin-bottom:24px}
+#widgets button {margin-top:auto}
+#choices {display:flex;flex-wrap:wrap;gap:14px}
+input[type=checkbox] {width:auto}
+#groups details {background:#101c26;padding:18px;border-radius:12px}
+#groups button {display:block;margin-top:10px;text-align:left}
+#answer {height:clamp(240px,42vh,570px);overflow:auto}
+.question,.reply {width:fit-content;max-width:88%;margin:12px 0;padding:12px 16px;border-radius:14px}
+.question {margin-left:auto;background:#17483f}
+.reply {background:#182a39}
+#ask {margin-top:16px}
+.sub {justify-content:flex-start}
+.sub [aria-pressed=true] {background:#12322e;color:var(--mint)}
+#toggle {font-size:21px;min-width:170px;padding:15px}
+#terminal,.route {background:#081716;color:var(--mint);border-radius:12px;padding:18px;white-space:pre-wrap;overflow-wrap:anywhere}
+#terminal {line-height:2;font-size:14px}
+.route {display:flex;align-items:center;justify-content:space-around;text-align:center;min-height:170px;background-image:radial-gradient(#22453f 1px,transparent 1px);background-size:15px 15px}
+.route b {font-size:38px}
+dialog {width:min(450px,92%);background:#101c26;border:1px solid #365061;color:inherit;border-radius:18px;padding:25px}
+dialog::backdrop {background:#03090ed9}
+dialog p {white-space:pre-line;overflow-wrap:anywhere;margin:18px 0}
+#people img {width:48px;height:48px;border-radius:50%}
+input:disabled,button:disabled {cursor:not-allowed;opacity:.5}
+#windowForm,#site {justify-content:flex-start;align-items:center}
+#windowForm label,#site label {min-width:130px;flex:1}
+#aghForm input {min-width:180px}
+#dnsStats {margin-bottom:18px}
+.mapPanel {position:relative;padding:0;overflow:hidden;background:#050d13;height:clamp(420px,59vh,620px)}
+#mapMode {position:absolute;bottom:12px;left:12px;padding:4px 9px;background:#0b1924;color:#dcebf2;border-radius:6px;z-index:1;font-size:10px;pointer-events:none}
+#map {width:100%;height:100%;display:block}
+.mapHeading,#vpnControls {position:absolute;left:0;right:0;text-align:center}
+.mapHeading {top:0;padding:26px 0 34px;background:linear-gradient(#08121df5,transparent)}
+.mapHeading h1 {font-size:26px;margin:6px 0}
+#vpnControls {bottom:0;padding:15px 0 24px;background:linear-gradient(transparent,#08121df5)}
+#vpnControls button {width:96px;height:96px;border-radius:50%;color:#07241f;background:linear-gradient(#a7ffca,#52cead);border:2px solid #84efd4;box-shadow:0 0 30px #6ffbc33d;text-transform:uppercase;letter-spacing:1px;font-size:12px}
+#vpnControls button::before {content:'⏻';display:block;font:38px/1.2 system-ui}
+#vpnControls .start {background:#223443;color:#b3dbff;border-color:#83a9cd}
+#vpnControls p {font-size:13px;color:#fff;background:#101c26}
+#vpn section h2 {margin:6px 0}
+#vpn .columns section {margin-top:0}
+#vpnControls button:disabled {opacity:.65}
+#notice:not(:empty) {position:sticky;top:0;background:#132330;padding:10px;z-index:1}
+@media(max-width:600px){nav{flex-wrap:nowrap;overflow-x:auto}nav button{white-space:nowrap}.brand{font-size:16px}.tools small{max-width:65%}#terminal{font-size:12px;padding:12px}}

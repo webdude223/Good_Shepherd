@@ -4,6 +4,15 @@ from psycopg.types.json import Jsonb
 
 
 def initialize(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS device_seen(
+        device UUID PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+        last_seen TIMESTAMPTZ NOT NULL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS shepherd_settings (
+        singleton BOOLEAN PRIMARY KEY CHECK(singleton), burst INT DEFAULT 60,
+        blocks INT DEFAULT 10, unknown BOOLEAN DEFAULT TRUE)""")
+    db.execute("INSERT INTO shepherd_settings(singleton) VALUES(TRUE) ON CONFLICT DO NOTHING")
+    db.execute("""CREATE TABLE IF NOT EXISTS site_schedules(
+        host TEXT PRIMARY KEY, start INT NOT NULL, finish INT NOT NULL)""")
     db.execute("""CREATE TABLE IF NOT EXISTS activity (
         id BIGSERIAL PRIMARY KEY, happened TIMESTAMPTZ DEFAULT now() NOT NULL,
         category TEXT NOT NULL, message TEXT NOT NULL, details JSONB NOT NULL,
@@ -36,13 +45,17 @@ def network(db, sample, devices, protection):
     for client in clients:
         device = saved.get(client["address"])
         if device:
+            db.execute("""INSERT INTO device_seen VALUES (%s,to_timestamp(%s))
+                          ON CONFLICT(device) DO UPDATE SET last_seen=greatest(device_seen.last_seen,excluded.last_seen)""",
+                       (device,client["last_seen"]))
             log(db, "device", f"Saved device {device[:8]} · {client['queries']} DNS requests",
                 dict(device=device, queries=client["queries"], blocked=client["blocked"]))
+    limits = db.execute("SELECT * FROM shepherd_settings").fetchone()
     for kind, title, test in (
         ("threat", "Safe Browsing flags", lambda c: c["threats"] > 0),
-        ("burst", "High DNS activity", lambda c: c["last_minute"] >= 60),
-        ("blocks", "Repeated DNS blocks", lambda c: c["blocked"] >= 10),
-        ("unknown", "Address outside inventory", lambda c: c["address"] and not c["name"]),
+        ("burst", "High DNS activity", lambda c: c["last_minute"] >= limits["burst"]),
+        ("blocks", "Repeated DNS blocks", lambda c: c["blocked"] >= limits["blocks"]),
+        ("unknown", "Address outside inventory", lambda c: limits["unknown"] and c["address"] and not c["name"]),
     ):
         total = sum(1 for c in clients if test(c))
         if total:

@@ -10,6 +10,7 @@ import incidents
 import activity
 import delegation
 import resources
+import protection
 import tunnel
 from pathlib import Path
 from fastapi import FastAPI, Query, Request, Response
@@ -48,10 +49,14 @@ async def lifespan(app):
         incidents.initialize(db)
         activity.initialize(db)
         delegation.initialize(db)
+        protection.initialize(db)
+    notifier = asyncio.create_task(delivery_loop())
     worker = asyncio.create_task(monitor_services())
     try:
         yield
     finally:
+        notifier.cancel()
+        await asyncio.gather(notifier, return_exceptions=True)
         worker.cancel()
         try:
             await worker
@@ -106,7 +111,7 @@ async def local_only(request: Request, call_next):
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     if request.url.path not in ("/docs", "/docs/oauth2-redirect", "/redoc"):
-        response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
     response.headers["Referrer-Policy"] = "no-referrer"
     return response
 
@@ -143,6 +148,8 @@ class Change(BaseModel):
 
 @app.post("/guard/change")
 def update(body: Change, request: Request):
+    if body.kind == "adult":
+        raise guard.Error(403,"Use Adult filter in the server console.")
     call = connection(request)
     call("status")
     with database() as db:
@@ -305,7 +312,11 @@ def server_status(target="all"):
     if target in ("all", "adviser", "inference"):
         checks.update(gateway.adviser_health())
     if target in ("all", "vpn_lab"):
-        checks["vpn_lab"] = tunnel.status()["state"]
+        try:
+            stopped = cache.get("lab:state") == b"stopped"
+        except redis.RedisError:
+            stopped = False
+        checks["vpn_lab"] = "disabled" if stopped else tunnel.status()["state"]
     return checks
 
 
@@ -482,6 +493,7 @@ def preview(command, request, call):
     return result
 
 
+
 class Review(BaseModel):
     model_config = {"extra": "forbid"}
     token: str = Field(min_length=43, max_length=43)
@@ -522,7 +534,7 @@ def console():
 
 
 @app.get("/server/{asset}", include_in_schema=False)
-def console_asset(asset: Literal["console.js","console.css"]):
+def console_asset(asset: Literal["console.js","console.css","home.js","land.json","map.js"]):
     return FileResponse(Path(__file__).with_name(asset))
 
 
@@ -687,3 +699,162 @@ def owner_overview(request: Request):
                                      network=activity.latest_network(db),
                                      monitor=db.execute("SELECT last_check,interval_seconds FROM service_monitor").fetchone())
     return result
+
+
+async def delivery_loop():
+    while True:
+        try:
+            if await asyncio.to_thread(protection.deliver, database):
+                continue
+        except psycopg.Error:
+            logging.warning("Waiting for notification storage.")
+        await asyncio.sleep(10)
+
+
+def parental_client(request):
+    delegation.authorize(request,"owner")
+    basic = request.headers.get("x-adguard","")
+    if re.fullmatch(r"Basic [a-zA-Z0-9+/=]{1,4096}",basic):
+        return guard.client({"Authorization":basic})
+    return connection(request)
+
+
+@app.get("/owner/filter")
+def filter_status(request: Request):
+    call = parental_client(request)
+    with database() as db:
+        return protection.current(db,call)[1]
+
+
+@app.post("/owner/filter/settings")
+def save_filter(body: protection.Settings, request: Request):
+    call = parental_client(request)
+    with database() as db:
+        protection.configure(db,call,body)
+    return {"saved":True}
+
+
+class Toggle(BaseModel):
+    enabled: StrictBool
+    revision: int
+    step: Literal[0,1,2]
+    challenge: str = Field(default="",pattern=r"^[a-zA-Z0-9_-]{0,43}$")
+
+
+@app.post("/owner/filter/toggle")
+def toggle_filter(body: Toggle, request: Request):
+    call = parental_client(request)
+    if body.enabled and body.step == 2:
+        raise guard.Error(400,"Invalid confirmation.")
+    with database() as db:
+        return protection.change(db,call,body)
+
+
+@app.get("/owner/log")
+def ai_history(request: Request):
+    delegation.authorize(request,"owner")
+    with database() as db:
+        return db.execute("""SELECT created,actor,CASE WHEN status='pending' AND expires<now()
+             THEN 'expired' ELSE status END AS status, result->>'answer' AS answer FROM delegations
+             WHERE status<>'pending' OR expires>now() ORDER BY created DESC LIMIT 50""").fetchall()
+
+
+@app.get("/owner/shepherd")
+def shepherd(request: Request):
+    delegation.authorize(request,"owner")
+    with database() as db:
+        return {"devices":inventory.inventory(db,"list"),
+                "limits":db.execute("SELECT * FROM shepherd_settings").fetchone(),
+                "history":db.execute("""SELECT s.device,s.last_seen,count(a.id) AS samples,
+                    s.last_seen < now()-interval '30 days' AS archived
+                    FROM device_seen s LEFT JOIN activity a ON a.category='device'
+                    AND a.details->>'device'=s.device::text GROUP BY s.device,s.last_seen""").fetchall()}
+
+
+@app.get("/owner/shepherd/{device}")
+def device_history(device: UUID, request: Request):
+    delegation.authorize(request,"owner")
+    with database() as db:
+        return db.execute("""SELECT happened,details FROM activity WHERE category='device'
+            AND details->>'device'=%s ORDER BY happened DESC LIMIT 100""",(str(device),)).fetchall()
+
+
+class Limits(BaseModel):
+    burst: int = Field(ge=1,le=500)
+    blocks: int = Field(ge=1,le=500)
+    unknown: StrictBool
+
+
+@app.post("/owner/shepherd")
+def save_limits(body: Limits, request: Request):
+    delegation.authorize(request,"owner")
+    with database() as db:
+        db.execute("UPDATE shepherd_settings SET burst=%s,blocks=%s,unknown=%s",
+                   (body.burst,body.blocks,body.unknown))
+        activity.log(db,"admin","Changed Good Shepherd alert settings")
+    return {"saved":True}
+
+
+@app.get("/owner/sites")
+def sites(request: Request):
+    delegation.authorize(request,"owner")
+    with database() as db:
+        return db.execute("SELECT * FROM site_schedules ORDER BY host").fetchall()
+
+
+class Site(BaseModel):
+    host: str = Field(max_length=253)
+    start: int = Field(ge=0,le=1439)
+    end: int = Field(ge=0,le=1439)
+    remove: StrictBool = False
+
+
+@app.post("/owner/sites")
+def save_site(body: Site, request: Request):
+    delegation.authorize(request,"owner")
+    host = body.host.strip().lower()
+    if not guard.domain_pattern.fullmatch(host) or body.start == body.end:
+        raise guard.Error(400,"Enter a domain and two distinct times.")
+    with database() as db:
+        if body.remove:
+            db.execute("DELETE FROM site_schedules WHERE host=%s",(host,))
+        else:
+            db.execute("""INSERT INTO site_schedules VALUES (%s,%s,%s)
+                ON CONFLICT(host) DO UPDATE SET start=excluded.start,finish=excluded.finish""",
+                (host,body.start,body.end))
+        activity.log(db,"admin","Removed site schedule" if body.remove else "Saved site schedule")
+    return {"saved":True}
+
+
+class WorkerState(BaseModel):
+    running: StrictBool
+
+
+@app.post("/vpn-worker")
+def worker_poll(body: WorkerState, request: Request):
+    secret = os.getenv("DS_VPN_WORKER","")
+    if not re.fullmatch("[0-9a-f]{64}",secret) or not secrets.compare_digest(
+            request.headers.get("authorization","").encode(),("Bearer "+secret).encode()):
+        raise guard.Error(401,"VPN helper credential required.")
+    cache.set("lab:state","running" if body.running else "stopped",ex=12)
+    action = cache.getdel("lab:action")
+    return {"action":action.decode() if action else None}
+
+
+@app.get("/owner/lab")
+def lab_state(request: Request):
+    delegation.authorize(request,"owner")
+    state = cache.get("lab:state")
+    return {"worker":state.decode() if state else None,"probe":tunnel.status()}
+
+
+@app.post("/owner/lab/{action}")
+def lab_control(action: Literal["start","stop"], request: Request):
+    delegation.authorize(request,"owner")
+    if not cache.exists("lab:state"):
+        raise guard.Error(503,"Run Open Server.command to connect the VPN helper.")
+    with database() as db:
+        activity.log(db,"admin","Owner requested VPN lab " + action)
+    if not cache.set("lab:action",action,ex=8,nx=True):
+        raise guard.Error(409,"A VPN request is pending.")
+    return {"queued":True}

@@ -1,0 +1,323 @@
+'use strict';
+let agh = '';
+let filter;
+const widgets = [...document.querySelectorAll('[data-widget]')];
+const hiddenWidgets = new Set(JSON.parse(localStorage.getItem('hiddenWidgets') || '[]'));
+for (const widget of widgets) {
+  const name = widget.dataset.widget;
+  const label = element('label','');
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  widget.hidden = hiddenWidgets.has(name);
+  box.checked = !widget.hidden;
+  box.onchange = () => {
+    widget.hidden = !box.checked;
+    if (box.checked) hiddenWidgets.delete(name);
+    else hiddenWidgets.add(name);
+    localStorage.setItem('hiddenWidgets',JSON.stringify([...hiddenWidgets]));
+  };
+  label.append(box,' ' + name);
+  byId('choices').append(label);
+}
+byId('pick').onclick = () => { byId('choices').hidden = !byId('choices').hidden; };
+for (const button of document.querySelectorAll('[data-go]')) button.onclick = () => showPage(button.dataset.go);
+for (const button of document.querySelectorAll('[data-sub]')) button.onclick = () => subPage(button.dataset.sub);
+byId('readAlerts').onclick = () => { showPage('assistant'); subPage('notifications'); };
+
+async function subPage(name) {
+  for (const button of document.querySelectorAll('[data-sub]')) {
+    button.setAttribute('aria-pressed',button.dataset.sub === name);
+    byId(button.dataset.sub).hidden = button.dataset.sub !== name;
+  }
+  if (name === 'chat') byId('question').focus();
+  if (name === 'log') {
+    set('log','');
+    try {
+      const entries = await api('log');
+      if (!entries.length) set('log','No recorded responses yet.');
+      for (const entry of entries) row('log',entry.answer,entry.actor + ' · ' + entry.status + ' · ' + timestamp(entry.created));
+    } catch (error) { set('notice',error.message); }
+  }
+}
+
+async function guardRead(path) {
+  const headers = {'X-DS':'dashboard'};
+  if (agh) headers.Authorization = agh;
+  const response = await fetch('/guard/' + path,{headers});
+  if (!response.ok) {
+    byId('connect').hidden = false;
+    throw Error('Check your AdGuard login and connection.');
+  }
+  return response.json();
+}
+
+byId('aghForm').onsubmit = event => {
+  event.preventDefault();
+  const bytes = new TextEncoder().encode(byId('user').value + ':' + byId('pass').value);
+  agh = 'Basic ' + btoa(String.fromCharCode(...bytes));
+  event.target.reset();
+  loadPage(page);
+};
+
+async function lab() {
+  const {worker,probe} = await api('lab');
+  const controls = byId('vpnControls');
+  const stopped = worker === 'stopped';
+  set('vpnState',stopped ? 'Test tunnel off' : 'Test tunnel · ' + probe.state);
+  set('roundtrip',!stopped && probe.state === 'connected' ? probe.ms + ' ms round trip' : '');
+  await renderMap(!stopped && probe.state === 'connected');
+  controls.replaceChildren();
+  if (!worker) controls.append(element('p','Run Open Server.command to enable the lab controls.'));
+  const verb = stopped ? 'start' : 'stop';
+  action(controls,stopped ? 'Turn on test VPN' : 'Turn off test VPN',async()=>{
+    if (!confirm('Do you want to ' + verb + ' the WireGuard test client on this Mac?')) return;
+    await api('lab/' + verb,{});
+    set('vpnControls','Waiting for the test client…');
+    for (let i=0;i<15;i++) {
+      await new Promise(resolve=>setTimeout(resolve,1000));
+      const next = await api('lab');
+      if (next.worker === (stopped ? 'running' : 'stopped')) break;
+    }
+    await refresh();
+    await lab();
+  });
+  const power = controls.querySelector('button');
+  power.disabled = !worker;
+  power.setAttribute('aria-label',power.textContent);
+  power.className = stopped ? 'start' : 'stop';
+  power.textContent = stopped ? 'Start' : 'Stop';
+}
+
+async function loadPage(name) {
+  try {
+    if (name === 'vpn') await lab();
+    if (name === 'adult') await checkFilter();
+    if (name === 'shepherd') await loadDevices();
+    if (name === 'boundaries') await schedules();
+    if (name === 'adguard') {
+      set('dnsStats','');
+      set('protection','Checking AdGuard…');
+      const data = await guardRead('status');
+      byId('connect').hidden = true;
+      set('protection','DNS protection · ' + (data.protection === true ? 'On' : data.protection === false ? 'Off' : 'Unknown'));
+      for (const [key,label] of Object.entries({num_dns_queries:'Requests',num_blocked_filtering:'Blocked by rules',
+        num_replaced_parental:'Adult sites blocked',num_replaced_safebrowsing:'Threats blocked'})) {
+        row('dnsStats',label).append(element('b',data.stats[key]?.toLocaleString() ?? '—'));
+      }
+      set('dnsNote','AdGuard reporting period · Only requests reaching this resolver are counted.');
+    }
+  } catch (error) {
+    if (page === name) set('notice',error.message);
+    if (name === 'adguard') set('protection','Waiting for AdGuard');
+  }
+}
+byId('sample').onclick = async () => {
+  try {
+    const sample = await guardRead('monitor');
+    set('dnsNote',sample.clients.length + ' DNS clients in the latest 15 minutes. Samples save at most once a minute.');
+    await refresh();
+  } catch (error) { set('dnsNote',error.message); }
+};
+byId('requests').onclick = async () => {
+  const show = byId('requests').textContent !== 'Hide requests';
+  set('domains','');
+  set('requests', show ? 'Hide requests' : 'Show latest 25');
+  if (!show) return;
+  try {
+    const entries = await guardRead('activity');
+    if (page !== 'adguard' || byId('requests').textContent !== 'Hide requests') return;
+    if (!entries.length) set('domains','No recent requests.');
+    for (const item of entries) row('domains',item.domain,item.reason + ' · ' + timestamp(item.time));
+  } catch (error) { set('notice',error.message); }
+};
+
+const clock = minutes => [Math.floor(minutes/60),minutes%60].map(n=>String(n).padStart(2,'0')).join(':');
+const minutes = id => byId(id).valueAsNumber / 60000;
+function filterAPI(path,body) {
+  return api('filter' + path,body,agh ? {'X-AdGuard':agh} : {});
+}
+async function checkFilter() {
+  byId('toggle').disabled = true;
+  try {
+    filter = await filterAPI('');
+    const on = filter.enabled;
+    const label = on ? 'Filter on' : 'Filter off';
+    set('adultTitle',filter.protection === true ? label : label + ' · Check DNS protection');
+    if (page !== 'adult') return;
+    byId('connect').hidden = true;
+    byId('filterSettings').hidden = false;
+    set('filterState',label);
+    set('toggle',on ? 'Turn off' : 'Turn on');
+    byId('toggle').disabled = on && !filter.allowed;
+    set('filterNote',filter.protection !== true ? 'AdGuard protection is off or unavailable. Check your DNS settings.' :
+      on && !filter.allowed ? 'The unlock window is closed.' : 'Applies to DNS requests that reach AdGuard.');
+    set('zone',filter.zone + ' · Edit the hours while the filter is off.');
+    byId('start').value = clock(filter.start);
+    byId('end').value = clock(filter.end);
+    for (const input of byId('windowForm').elements) input.disabled = on;
+    const people = filter.people;
+    const missing = ['email','phone'].filter(key=>people.some(p=>p[key]) && !filter.channels[key]);
+    const ready = people.length && !missing.length;
+    set('terminal','> TIME LOCK ........ ' + (on ? 'ENABLED ✓' : 'EDITABLE') +
+      '\n> ACCOUNTABILITY ... ' + (ready ? 'CONFIGURED ✓' : people.length ? 'SETUP NEEDED' : 'NO CONTACTS') +
+      '\n> LOCATION LOCK .... MOBILE PENDING');
+    set('count',people.length + '/12');
+    set('delivery',(missing.length ? 'Delivery unavailable for ' + missing.join(', ') + '. ' :
+      ready ? 'Notifications on both changes. ' : 'Add someone you trust. ') +
+      'Queued messages expire after 24 hours. Waiting: ' + filter.waiting + '. Existing contacts lock while filtering is on.');
+    set('people','');
+    byId('add').disabled = people.length >= 12;
+    people.forEach((person,index)=>{
+      const line = row('people',person.name || 'Contact ' + (index + 1),[person.email,person.phone].filter(Boolean).join(' · '));
+      if (person.photo) {
+        const avatar = document.createElement('img');
+        avatar.src = person.photo;
+        avatar.alt = '';
+        line.prepend(avatar);
+      }
+      if (!on) action(line,'Remove',()=>saveFilter(people.filter((_,i)=>i!==index)));
+    });
+  } catch (error) {
+    filter = null;
+    set('adultTitle','Connect AdGuard');
+    if (page === 'adult') {
+      byId('connect').hidden = false;
+      byId('filterSettings').hidden = true;
+      set('filterState','Status unavailable');
+      set('terminal','');
+      set('filterNote',error.message);
+    }
+  }
+}
+async function saveFilter(people,start=filter.start,end=filter.end) {
+  await filterAPI('/settings',{people,start,end,revision:filter.revision});
+  await checkFilter();
+  set('notice','Settings saved.');
+}
+byId('windowForm').onsubmit = event => {
+  event.preventDefault();
+  saveFilter(filter.people,minutes('start'),minutes('end')).catch(error=>set('notice',error.message));
+};
+byId('add').onclick = () => { byId('person').hidden = false; byId('name').focus(); };
+byId('discard').onclick = () => { byId('person').reset(); byId('person').hidden = true; };
+byId('person').onsubmit = async event => {
+  event.preventDefault();
+  const person = {name:byId('name').value.trim(),email:byId('email').value.trim(),phone:byId('phone').value.trim()};
+  if (!person.phone && !person.email) return set('notice','Enter an email or mobile number.');
+  try {
+    const file = byId('photo').files[0];
+    if (file) {
+      if (file.size > 5000000) throw Error('Choose a photo under 5 MB.');
+      const image = await createImageBitmap(file);
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 96;
+      const size = Math.min(image.width,image.height);
+      canvas.getContext('2d').drawImage(image,(image.width-size)/2,(image.height-size)/2,size,size,0,0,96,96);
+      image.close();
+      person.photo = canvas.toDataURL('image/jpeg',0.8);
+    }
+    await saveFilter([...filter.people,person]);
+    byId('discard').click();
+  } catch (error) { set('notice',error.message); }
+};
+
+function promptChoice(title,text,encourage=false) {
+  const dialog = byId('prompt');
+  dialog.returnValue = 'no';
+  set('promptTitle',title);
+  set('promptText',text);
+  byId('yes').hidden = encourage;
+  dialog.querySelector('[value=no]').textContent = encourage ? 'Keep going' : 'No';
+  return new Promise(resolve=>{
+    dialog.onclose = () => resolve(dialog.returnValue === 'yes');
+    dialog.showModal();
+  });
+}
+byId('toggle').onclick = async () => {
+  const enabled = !filter.enabled;
+  const revision = filter.revision;
+  const names = filter.people.map(p=>p.name || p.email || p.phone).join(', ');
+  const state = enabled ? 'on' : 'off';
+  const unavailable = filter.people.some(p=>(p.email && !filter.channels.email) || (p.phone && !filter.channels.phone));
+  const message = (names ? 'Notify ' + names + ' that you are turning ' + state + ' your adult content filter? ' :
+    'No contacts are listed. Turn ' + state + ' your adult content filter? ') +
+    (unavailable ? 'Some channels are unavailable. Messages will queue for up to 24 hours. ' : '') +
+    (enabled ? 'AdGuard uses external domain checks.' : '');
+  byId('toggle').disabled = true;
+  try {
+    let challenge = '';
+    for (let step=0;step<=2;step++) {
+      const reply = await filterAPI('/toggle',{revision,enabled,step,challenge});
+      if (reply.verified) break;
+      challenge = reply.challenge;
+      if (!await promptChoice(step ? 'One more time — are you sure?' : 'Turn ' + state + ' filtering?',message)) {
+        if (!enabled) await promptChoice('Keep fighting the fight, soldier.',
+          '“Be strong and of a good courage.” — Joshua 1:9, KJV\nYou chose to keep your guard up. One decision at a time.',true);
+        break;
+      }
+    }
+  } catch (error) { set('notice',error.message); }
+  finally { await checkFilter(); }
+};
+
+async function loadDevices() {
+  const data = await api('shepherd');
+  for (const id of ['burst','blocks']) byId(id).value = data.limits[id];
+  byId('unknown').checked = data.limits.unknown;
+  set('groups','');
+  const groups = {'Primary':[],'Guest':[],'Internet of Things':[],'Restricted':[],'Archived':[]};
+  for (const device of data.devices) {
+    const info = data.history.find(item=>item.device === device.id);
+    const old = info?.archived;
+    const group = old ? 'Archived' : ({Trusted:'Primary',IoT:'Internet of Things'})[device.profile] || device.profile;
+    groups[group].push({device,info});
+  }
+  for (const [name,members] of Object.entries(groups)) {
+    const group = element('details','');
+    group.open = name !== 'Archived';
+    group.append(element('summary',name + ' · ' + members.length));
+    byId('groups').append(group);
+    for (const {device,info} of members) {
+      const button = element('button',device.name + ' · ' + (info ? 'Last DNS activity ' + timestamp(info.last_seen) : 'No DNS sample'));
+      group.append(button);
+      button.onclick = async () => {
+        try {
+          const items = await api('shepherd/' + device.id);
+          byId('deviceDetail').hidden = false;
+          set('deviceDetail','');
+          row('deviceDetail',device.name,device.address + ' · ' + (info?.samples || 0) + ' DNS samples · overlapping 15-minute windows');
+          for (const item of items) row('deviceDetail',timestamp(item.happened),item.details.queries + ' requests · ' + item.details.blocked + ' blocked');
+          byId('deviceDetail').scrollIntoView({block:'nearest'});
+        } catch (error) { set('notice',error.message); }
+      };
+    }
+  }
+}
+byId('limits').onsubmit = async event => {
+  event.preventDefault();
+  try {
+    await api('shepherd',{burst:byId('burst').valueAsNumber,blocks:byId('blocks').valueAsNumber,unknown:byId('unknown').checked});
+    set('notice','Alerts saved.');
+  } catch (error) { set('notice',error.message); }
+};
+
+async function schedules() {
+  const items = await api('sites');
+  set('sites','');
+  const date = new Date();
+  const now = date.getHours()*60 + date.getMinutes();
+  for (const item of items) {
+    const {host,start,finish} = item;
+    const active = start < finish ? now>=start && now<finish : now>=start || now<finish;
+    const line = row('sites',host,clock(start)+' – '+clock(finish)+(active ? ' · Would block now' : ' · Outside schedule'));
+    action(line,'Preview notice',()=>promptChoice('◉‿◉  Digital Sovereignty','Your boundary for ' + host + ' is active. Take a break until ' + clock(finish) + '.',true));
+    action(line,'Remove',async()=>{ await api('sites',{host,start,end:finish,remove:true}); await schedules(); });
+  }
+}
+byId('site').onsubmit = async event => {
+  event.preventDefault();
+  try {
+    await api('sites',{host:byId('host').value,start:minutes('from'),end:minutes('until')});
+    await schedules();
+  } catch (error) { set('notice',error.message); }
+};

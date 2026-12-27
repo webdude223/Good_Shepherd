@@ -55,7 +55,8 @@ function render(d){
   }
   plot(d.stats);
   for(const id of ['controls','lists','entries']) $(id).replaceChildren();
-  for(const [kind,title,desc] of [['adult','Adult content','AdGuard parental control'],['threats','Malware & phishing','AdGuard safe browsing']]){
+  row('controls','Adult content','Accountability and time lock','Open',()=>location.assign('/server#adult'));
+  for(const [kind,title,desc] of [['threats','Malware & phishing','AdGuard safe browsing']]){
     const on=d.controls[kind];
     if(typeof on!=='boolean'){ $('controls').append(el('p',title+' unavailable'));continue; }
     row('controls',title,desc,on?'On':'Off',()=>change(kind,'',!on,'Turn '+title+' '+(on?'off':'on')+'?'+(on?'':' This uses AdGuard’s external domain checks.')));
@@ -118,7 +119,11 @@ $('signin').onsubmit=e=>{
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hideLog();});
 setInterval(()=>{if(!document.hidden&&!$('panel').hidden) refresh();},30000);
-refresh();
+window.addEventListener('DOMContentLoaded',()=>{
+  const tab = {'#boundaries':'bTab','#devices':'devicesTab','#monitor':'monitorTab'}[location.hash];
+  if(tab) $(tab).click();
+  else refresh();
+});
 
 function leaveVPN(){
   $('vpn').hidden=true;

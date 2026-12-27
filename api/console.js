@@ -16,17 +16,17 @@ function element(tag, text, style) {
   return item;
 }
 
-async function api(path, body) {
+async function api(path, body, extra = {}) {
   const session = token;
   const response = await fetch('/owner/' + path, {
     method: body ? 'POST' : 'GET',
-    headers: {'X-DS':'dashboard', Authorization:'Bearer ' + session, 'Content-Type':'application/json'},
+    headers: {'X-DS':'dashboard', Authorization:'Bearer ' + session, ...extra, 'Content-Type':'application/json'},
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(90000)
   });
   const data = await response.json();
   if (session !== token) throw Error('Session changed.');
-  if (response.status === 401 && !byId('workspace').hidden) location.reload();
+  if (response.status === 401 && !path.startsWith('filter') && !byId('workspace').hidden) location.reload();
   if (!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : 'Check the request and retry.');
   return data;
 }
@@ -57,6 +57,11 @@ function action(parent, label, callback) {
 
 function showPage(name) {
   page = name;
+  set('domains','');
+  byId('requests').textContent = 'Show latest 25';
+  byId('connect').hidden = true;
+  byId('activity').hidden = page !== 'activity';
+  if (page === 'assistant') subPage('chat');
   for (const button of document.querySelectorAll('[data-page]')) {
     const selected = button.dataset.page === page;
     byId(button.dataset.page).hidden = !selected;
@@ -64,6 +69,7 @@ function showPage(name) {
     else button.removeAttribute('aria-current');
   }
   refresh();
+  loadPage(name);
 }
 
 function renderSystem(data) {
@@ -72,7 +78,7 @@ function renderSystem(data) {
   set('stamp', 'Local server · ' + timestamp(Date.now()));
   set('headline', failed.length ? 'Services need attention' : 'Service checks passed');
   set('health', failed.length ? failed.map(([key]) => labels[key]).join(', ') :
-    'Core services responding · WireGuard test tunnel connected');
+    'Core services responding');
   set('services','');
   for (const [key,state] of states) {
     const line = row('services',labels[key]);
@@ -113,15 +119,20 @@ function renderSystem(data) {
 }
 
 function renderHistory(history) {
-  for (const id of ['alerts','queue','devices','network','inventory','badge','sampling']) set(id,'');
+  for (const id of ['alerts','queue','network','inventory','badge','sampling']) set(id,'');
   if (!history) {
+    set('alertCount','Alerts unavailable');
+    set('firstAlert','Check your server connection.');
+    set('dnsTitle','DNS activity unavailable');
     for (const id of ['alerts','queue','network']) set(id,'History unavailable. Check PostgreSQL.');
     return;
   }
   const {alerts, approvals, network, devices, monitor} = history;
   set('sampling',monitor ? 'Last recorded check · ' + timestamp(monitor.last_check) : 'Waiting for the first check');
   set('inventory',devices.length + ' saved devices');
-  for (const device of devices) row('devices',device.name,device.profile + ' · ' + device.id.slice(0,8));
+  set('alertCount',alerts.length + ' open alerts');
+  set('firstAlert',alerts[0]?.message || 'Nothing needs your attention right now.');
+  set('dnsTitle',network ? network.details.blocked + ' requests blocked' : 'DNS activity');
   if (network) {
     const d = network.details;
     const protection = d.protection === true ? 'on' : d.protection === false ? 'off' : 'unknown';
@@ -176,8 +187,15 @@ async function refresh() {
       if (ticket !== sequence) return;
       renderSystem(data);
       renderHistory(data.history);
+      set('aiState',data.services.inference === 'ready' ? 'Your local AI is ready.' : 'Local AI · ' + data.services.inference);
+      set('vpnState','Test tunnel · ' + data.services.vpn_lab);
+      set('vpnSummary','Test tunnel ' + data.services.vpn_lab + '. Your device is outside the tunnel.');
+      byId('talk').hidden = false;
+      const first = !byId('login').hidden;
       byId('login').hidden = true;
       byId('workspace').hidden = byId('logout').hidden = false;
+      if (first && document.querySelector('[data-page="' + CSS.escape(location.hash.slice(1)) + '"]')) showPage(location.hash.slice(1));
+      else if (page === 'overview') checkFilter();
     }
   } catch (error) {
     if (ticket === sequence) set('notice',error.message);
@@ -187,13 +205,24 @@ async function refresh() {
 async function ask(instruction) {
   if (byId('ask').inert) return;
   byId('ask').inert = true;
-  set('answer','Checking…');
+  if (page !== 'assistant') showPage('assistant');
+  subPage('chat');
+  const log = byId('answer');
+  const reply = element('div','Checking…','reply');
+  log.append(element('div',instruction,'question'),reply);
+  log.scrollTop = log.scrollHeight;
+  byId('question').value = '';
   try {
     const response = await api('requests',{id:crypto.randomUUID(),instruction});
-    set('answer',response.result.answer);
-    if (response.status === 'pending') showPage('approvals');
+    reply.textContent = response.result.answer;
+    if (response.result.explanation) reply.append(element('p',response.result.explanation));
+    log.scrollTop = log.scrollHeight;
+    if (response.status === 'pending') {
+      await refresh();
+      if (page === 'assistant') subPage('approvals');
+    }
   } catch (error) {
-    set(page === 'overview' ? 'answer' : 'notice',error.message);
+    reply.textContent = error.message;
   } finally {
     byId('ask').inert = false;
   }
@@ -210,7 +239,7 @@ byId('day').value = new Date().toISOString().slice(0,10);
 byId('filters').onsubmit = event => { event.preventDefault(); offset = 0; refresh(); };
 byId('prev').onclick = () => { offset = Math.max(0,offset-50); refresh(); };
 byId('next').onclick = () => { offset += 50; refresh(); };
-byId('refresh').onclick = refresh;
+byId('refresh').onclick = () => { refresh(); loadPage(page); };
 for (const button of document.querySelectorAll('[data-page]')) button.onclick = () => showPage(button.dataset.page);
 byId('ask').onsubmit = event => { event.preventDefault(); ask(byId('question').value.trim()); };
 for (const button of document.querySelectorAll('.chips button')) button.onclick = () => ask(button.textContent);
@@ -225,5 +254,7 @@ byId('sample').onclick = async () => {
   }
 };
 setInterval(() => {
-  if (!document.hidden && !byId('workspace').hidden && page === 'overview' && !byId('ask').inert) refresh();
+  if (document.hidden || byId('workspace').hidden || byId('ask').inert) return;
+  if (page === 'overview' || page === 'assistant') refresh();
+  if (page === 'adult' && filter?.enabled && !byId('prompt').open && byId('person').hidden) checkFilter();
 },60000);

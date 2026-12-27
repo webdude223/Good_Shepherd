@@ -12,14 +12,41 @@ The network dashboard at http://127.0.0.1:8100/ uses AdGuard sign-in.
 Open its Monitor tab to record 15-minute DNS samples while it is visible.
 Samples overlap. Reports count observations, never sum overlapping windows.
 
-The console reports API container CPU and memory, Docker filesystem
-usage, and periodic service checks. In Applications, propose a new check
+Overview widgets are saved in this browser. Talk to AI opens the local
+administrator. Find notifications and approvals inside AI administrator.
+Settings reports API container CPU and memory, Docker filesystem
+usage, and periodic service checks. In Settings, propose a new check
 interval and confirm it in Approvals. Default checks run every 90 seconds.
 The monitor runs inside the API and cannot observe its own downtime.
 Database outages buffer up to 960 samples in memory until reconnection.
 The UTC activity report includes alerts, actions and saved-device counts.
 Set DS_RETENTION_DAYS in .env (1–3650, default 30) and restart to change
 retention. Open alerts and unrecovered incidents survive cleanup.
+
+Adult filter uses the AdGuard parental control. Enter AdGuard credentials
+on that tab when prompted. Changes through DS use a server-side unlock
+window (10:00–19:00, America/Chicago by default, DS_TIMEZONE in .env).
+Direct AdGuard administration is separate and can override DS controls.
+Contacts and thumbnail photos are stored locally in PostgreSQL. Each
+address provided receives its own notification on a verified DS toggle.
+For SMTP over TLS on port 465 configure DS_SMTP_HOST, DS_SMTP_USER,
+DS_SMTP_PASSWORD and DS_SMTP_FROM in .env. For Twilio SMS configure
+DS_SMS_SID, DS_SMS_TOKEN and DS_SMS_FROM. Restart after changing these.
+Messages queue for up to 24 hours, including while providers are absent.
+Queued recipients stay attached to pending messages after contact removal.
+
+The VPN button controls only the local WireGuard lab client. Start.command
+and Open Server.command start vpn_control.py with a dedicated worker key.
+The helper exits when the API stops. Run Open Server.command to reconnect.
+The offline example map uses simplified Natural Earth 1:50m land outlines.
+https://www.naturalearthdata.com/downloads/50m-physical-vectors/50m-land/
+Browser location is optional and stays in memory. The route preview is
+illustrative. Both lab peers run locally.
+
+Good Shepherd groups saved profiles and archives the display after 30 days
+without a new observation of a previously seen device. Its alert limits
+apply to persisted DNS alerts. The network dashboard has its own live
+indicators. Site schedules and block notices are previews.
 
 LOCAL API  •  http://127.0.0.1:8100/docs
 

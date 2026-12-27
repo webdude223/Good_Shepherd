@@ -33,6 +33,10 @@ for role in READ OWNER VAL; do
     printf '\nDS_%s_TOKEN=%s\n' "$role" "$token" >> .env
   fi
 done
+if ! grep -q '^DS_VPN_WORKER=' .env; then
+  token=$(openssl rand -hex 32)
+  printf '\nDS_VPN_WORKER=%s\n' "$token" >> .env
+fi
 project_compose config -q
 echo "Starting Digital Sovereignty. First build downloads a 1.12 GB local model."
 # Keep only this run's startup diagnostics, never the expanded Compose configuration.
@@ -50,6 +54,7 @@ curl -fsS --max-time 8 "$dashboard/health" || fail_start "API health check faile
 echo
 curl -fsS --max-time 5 -o /dev/null "$dashboard/" || fail_start "Dashboard did not respond."
 echo "Server console at $dashboard/server"
+nohup python3 vpn_control.py </dev/null >/dev/null 2>&1 &!
 echo "Network dashboard at $dashboard/"
 echo "API docs at $dashboard/docs"
 if curl -fsS --max-time 3 -o /dev/null http://127.0.0.1:3080/login.html 2>/dev/null; then
