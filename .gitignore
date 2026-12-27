@@ -1,0 +1,22 @@
+.env
+__pycache__/
+.DS_Store
+.startup.log
+.project.lock
+.wifi-dns-before*
+.dns-check.*
+.mac-dns-trial
+
+# Private server data
+.env
+.env.*
+!.env.example
+*.log
+*.har
+*.lock
+*.pem
+*.key
+
+# Local reference material and imported files
+library-read-*/
+Digital_Sovereignty_Home_Server_Action_Plan.pdf
