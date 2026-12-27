@@ -56,6 +56,7 @@ function action(parent, label, callback) {
 }
 
 function showPage(name) {
+  if (name === 'adult') rotateVerse();
   page = name;
   byId('menu').hidden = true;
   byId('avatar').setAttribute('aria-expanded','false');

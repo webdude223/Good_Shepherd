@@ -104,6 +104,41 @@ class DatabaseTests(unittest.TestCase):
         main.personal.set_protection(self.db, call, False)
         call.assert_any_call("protection", {"enabled": False, "duration": 0})
 
+    def test_connection_history(self):
+        db = self.db
+        db.execute("CREATE TEMP TABLE household (LIKE public.household INCLUDING ALL)")
+        db.execute("INSERT INTO household(singleton, watch) VALUES(TRUE, TRUE)")
+        for name in ("connection_gaps","speed_history"):
+            db.execute(f"CREATE TEMP TABLE {name} (LIKE public.{name} INCLUDING ALL)")
+        h = main.history
+        for age in (1,12,12):
+            h.save(db,dict(measured=self.now-timedelta(days=age),down=180,up=30))
+        self.assertEqual(len(h.history(db,7,30)["readings"]),1)
+        self.assertEqual(len(h.history(db,0,30)["readings"]),2)
+        h.observe(db,self.now,False,False,30)
+        self.assertFalse(h.history(db,1,30)["gaps"])
+        h.observe(db,self.now,True,False,30)
+        h.observe(db,self.now+timedelta(seconds=90),True,False,30)
+        gaps = h.history(db,7,30)["gaps"]
+        self.assertEqual(len(gaps),1)
+        self.assertIsNone(gaps[0]["ended"])
+        h.observe(db,self.now+timedelta(seconds=180),True,True,30)
+        self.assertIsNotNone(h.history(db,7,30)["gaps"][0]["ended"])
+
+    def test_daily_opt_in(self):
+        db = self.db
+        db.execute("CREATE TEMP TABLE household (LIKE public.household INCLUDING ALL)")
+        db.execute("CREATE TEMP TABLE speed_history (LIKE public.speed_history INCLUDING ALL)")
+        db.execute("INSERT INTO household(singleton) VALUES(TRUE)")
+        cache = unittest.mock.MagicMock()
+        cache.exists.side_effect = lambda *keys: keys == ("lab:state",)
+        main.history.schedule(db,cache)
+        cache.pipeline.assert_not_called()
+        db.execute("UPDATE household SET daily=true")
+        main.history.schedule(db,cache)
+        main.history.schedule(db,cache)
+        cache.pipeline.assert_called_once()
+
     def test_switch_revision(self):
         self.db.execute("CREATE TEMP TABLE household (LIKE public.household INCLUDING ALL)")
         self.db.execute("INSERT INTO household(singleton) VALUES(TRUE)")

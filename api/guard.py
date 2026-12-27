@@ -64,7 +64,8 @@ def summary(call):
         "controls": {key: call(path + "/status").get("enabled") for key, path in controls.items()},
         "stats": {key: stats.get(key) for key in (
             "num_dns_queries", "num_blocked_filtering", "num_replaced_parental",
-            "num_replaced_safebrowsing", "dns_queries", "blocked_filtering", "time_units")},
+            "num_replaced_safebrowsing", "dns_queries", "blocked_filtering", "time_units",
+            "replaced_parental", "replaced_safebrowsing", "top_queried_domains", "top_blocked_domains")},
         "lists": [{"id": str(item["id"]), "name": item["name"], "enabled": item["enabled"],
                    "count": item.get("rules_count")} for item in config.get("filters") or []],
         "entries": entries,

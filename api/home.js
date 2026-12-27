@@ -25,6 +25,7 @@ for (const button of document.querySelectorAll('[data-sub]')) button.onclick = (
 byId('readAlerts').onclick = () => { showPage('assistant'); subPage('notifications'); };
 
 async function subPage(name) {
+  byId('subHelp').hidden = name === 'chat';
   set('subHelp', {
     chat:'Ask a question in your own words. Try “Is everything working?” or “What can you do?”',
     log:'Look back at recent answers and decisions. Check here to see what the assistant found or changed.',
@@ -99,7 +100,7 @@ async function lab() {
 
 async function loadPage(name) {
   try {
-    if (name === 'vpn') await lab();
+    if (name === 'vpn') await Promise.all([lab(),loadHistory()]);
     if (name === 'adult') await checkFilter();
     if (name === 'shepherd') await loadDevices();
     if (name === 'boundaries') await schedules();
@@ -228,7 +229,7 @@ function promptChoice(title,text,encourage=false) {
   set('promptTitle',title);
   set('promptText',text);
   byId('yes').hidden = encourage;
-  dialog.querySelector('[value=no]').textContent = encourage ? 'Keep going' : 'No';
+  dialog.querySelector('[value=no]').textContent = encourage ? 'Close' : 'No';
   return new Promise(resolve=>{
     dialog.onclose = () => resolve(dialog.returnValue === 'yes');
     dialog.showModal();
@@ -327,7 +328,7 @@ async function schedules() {
     const scheduled = start < finish ? now>=start && now<finish : now>=start || now<finish;
     const active = wouldBlock(host,scheduled);
     const line = row('sites',host,clock(start)+' – '+clock(finish)+(active ? ' · Would block now' : ' · Outside schedule'));
-    action(line,'Preview notice',()=>promptChoice('◉‿◉  Good Shepherd',active ? 'Your boundary for ' + host + ' is active. Time for a break.' : 'Your current settings allow ' + host + '.',true));
+    action(line,'Preview notice',()=>promptChoice('Good Shepherd',active ? 'Your boundary for ' + host + ' is active. Time for a break.' : 'Your current settings allow ' + host + '.',true));
     action(line,'Remove',async()=>{ await api('sites',{host,start,end:finish,remove:true}); await schedules(); });
   }
 }

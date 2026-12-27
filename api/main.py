@@ -12,6 +12,7 @@ import delegation
 import resources
 import protection
 import personal
+import connection_history as history
 import json
 from psycopg.types.json import Jsonb
 import tunnel
@@ -54,6 +55,13 @@ async def lifespan(app):
         delegation.initialize(db)
         protection.initialize(db)
         personal.initialize(db)
+        history.initialize(db)
+        try:
+            cached = cache.get("lab:internet")
+            if cached:
+                history.save(db,json.loads(cached))
+        except redis.RedisError:
+            logging.warning("No cached speed reading available")
     notifier = asyncio.create_task(delivery_loop())
     worker = asyncio.create_task(monitor_services())
     try:
@@ -327,8 +335,16 @@ def server_status(target="all"):
 
 def sample_services(backlog):
     readings = server_status()
+    with database() as db:
+        watch = db.execute("SELECT watch FROM household").fetchone()["watch"]
+        try:
+            history.schedule(db,cache)
+        except redis.RedisError:
+            logging.warning("Daily test scheduler unavailable")
+    online = watch and history.reachable()
     backlog.append((datetime.now(timezone.utc), readings))
     with database() as db:
+        history.observe(db,backlog[-1][0],watch,online,RETENTION_DAYS)
         for observed, sample in backlog:
             incidents.record(db, sample, observed, RETENTION_DAYS)
         activity.prune(db, RETENTION_DAYS)
@@ -539,7 +555,7 @@ def console():
 
 
 @app.get("/server/{asset}", include_in_schema=False)
-def console_asset(asset: Literal["console.js","console.css","home.js","land.json","map.js","family.js"]):
+def console_asset(asset: Literal["console.js","console.css","home.js","land.json","map.js","family.js","visuals.js"]):
     return FileResponse(Path(__file__).with_name(asset))
 
 
@@ -862,6 +878,9 @@ def worker_poll(body: WorkerState, request: Request):
     cache.set("lab:state","running" if body.running else "stopped",ex=12)
     if body.speed and cache.get("lab:busy") == body.speed.kind.encode():
         result = dict(body.speed.model_dump(),measured=datetime.now(timezone.utc).isoformat())
+        if body.speed.kind == "internet":
+            with database() as db:
+                history.save(db,result)
         with cache.pipeline() as pipeline:
             pipeline.set("lab:"+body.speed.kind,json.dumps(result),ex=86400)
             pipeline.delete("lab:busy")
@@ -875,6 +894,9 @@ def lab_state(request: Request):
     delegation.authorize(request,"owner")
     state = cache.get("lab:state")
     speeds = {kind:json.loads(cache.get("lab:"+kind) or "null") for kind in ("internet","tunnel")}
+    if not speeds["internet"]:
+        with database() as db:
+            speeds["internet"] = db.execute("SELECT * FROM speed_history ORDER BY measured DESC LIMIT 1").fetchone()
     return {"worker":state.decode() if state else None,"probe":tunnel.status(),
             "speeds":speeds,"busy":cache.get("lab:busy")}
 
@@ -966,3 +988,24 @@ def boundary_blocks(request: Request, revision: Optional[int] = None):
         if apply:
             activity.log(db,"admin",f"Applied {len(domains)} Good Shepherd DNS blocks")
         return result
+
+@app.get("/owner/connection-history")
+def speed_history(request: Request, days: int = Query(default=7,ge=0,le=366)):
+    delegation.authorize(request,"owner")
+    with database() as db:
+        return history.history(db,days,RETENTION_DAYS)
+
+
+@app.post("/owner/checks/{kind}")
+def set_checks(kind: Literal["daily","watch"], body: Power, request: Request):
+    delegation.authorize(request,"owner")
+    with database() as db:
+        if kind == "daily":
+            db.execute("UPDATE household SET daily=%s",(body.enabled,))
+        else:
+            db.execute("UPDATE household SET watch=%s, checked=NULL",(body.enabled,))
+            if not body.enabled:
+                db.execute("""UPDATE connection_gaps SET ended=now(),source='Internet check stopped during outage'
+                              WHERE ended IS NULL""")
+        activity.log(db,"admin",kind+" checks "+("enabled" if body.enabled else "disabled"))
+    return {"enabled":body.enabled}

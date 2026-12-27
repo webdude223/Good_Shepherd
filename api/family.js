@@ -113,7 +113,7 @@ const guide = {
   'Simulation':'A safe way to try a setting without changing how your devices connect.',
   'Status lights':'Green means on. Yellow means a check, sign-in or setup is needed. Red means off.'
 };
-for (const [name,detail] of Object.entries(guide)) row('terms',name,detail);
+
 byId('guide').onclick = () => byId('glossary').showModal();
 
 function terminal(on,ready,count,protectedDNS) {
@@ -163,49 +163,6 @@ byId('practice').onclick = async ()=>{
   if (await promptChoice('Practice turning on the filter','In a real change, your contacts would be notified. Practice list: ' + names + '. Continue without sending anything?')) celebrate(true);
 };
 
-function dnsDisplay(id,stats,caption) {
-  const host = byId(id);
-  host.replaceChildren();
-  const totals = element('div','','totals');
-  for (const [key,label] of Object.entries({num_dns_queries:'Requests',num_blocked_filtering:'Blocked by rules',
-    num_replaced_parental:'Adult sites blocked',num_replaced_safebrowsing:'Threats blocked'})) {
-    const item = element('div','');
-    item.append(element('b',stats[key]?.toLocaleString() ?? '—'),element('span',label));
-    totals.append(item);
-  }
-  const graph = element('canvas','');
-  graph.width = 880;
-  graph.height = 200;
-  const total = stats.num_dns_queries;
-  const blocked = stats.num_blocked_filtering;
-  const percent = total && blocked != null ? Math.round(1000*blocked/total)/10 : null;
-  const context = graph.getContext('2d');
-  function arc(color,fraction) {
-    context.beginPath();
-    context.strokeStyle = color;
-    context.lineWidth = 22;
-    context.arc(109,94,68,-Math.PI/2,Math.PI*2*fraction-Math.PI/2);
-    context.stroke();
-  }
-  arc(total ? '#76e3c0':'#384b5c',1);
-  if (percent) arc('#ffb875',percent/100);
-  context.fillStyle = '#edf5f7';
-  context.font = 'bold 30px system-ui';
-  context.textAlign = 'center';
-  context.fillText(percent == null ? '—' : percent+'%',109,104);
-  const values = stats.dns_queries || [];
-  const peak = Math.max(1,...values);
-  const stride = 620 / Math.max(1,values.length);
-  for (let i=0;i<values.length;i++) {
-    const x = 240 + stride*i;
-    for (const [value,color] of [[values[i],'#76e3c0'],[stats.blocked_filtering?.[i] || 0,'#ffb875']]) {
-      context.fillStyle = color;
-      context.fillRect(x,175,Math.max(1,stride*0.72),-value*150/peak);
-    }
-  }
-  graph.setAttribute('aria-label',(percent == null ? 'No blocked percentage' : percent+'% blocked by rules') + '. ' + caption);
-  host.append(totals,graph,element('div','● Requests    🟠 Blocked by rules · Oldest to newest','chartKey'),element('p',caption));
-}
 async function loadStats(quiet) {
   const request = ++statsRequest;
   try {
@@ -217,7 +174,8 @@ async function loadStats(quiet) {
     light('adult',data.controls.adult === false ? 'off' : data.controls.adult && guardOn ? 'on' : 'attention','Adult filter');
     set('adultTitle',data.controls.adult === false ? 'Filter off' : data.controls.adult && guardOn ? 'Filter on' : 'Check protection');
     if (page === 'adguard') byId('connect').hidden = true;
-    set('guardPower',guardOn ? '⏻ Turn off' : '⏻ Turn on');
+    byId('guardPower').setAttribute('aria-checked',String(guardOn === true));
+    set('guardLabel',guardOn === true ? 'Service enabled' : guardOn === false ? 'Service disabled' : 'Status unknown');
     byId('guardPower').disabled = typeof guardOn !== 'boolean';
     set('protection',guardOn ? 'Protection on' : guardOn === false ? 'Protection off' : 'Status unavailable');
     set('dnsTitle','Website requests');
@@ -227,12 +185,14 @@ async function loadStats(quiet) {
   } catch (error) {
     if (request !== statsRequest) return;
     light('adguard','attention','Connect AdGuard to check protection');
-    set('guardPower','Connect first');
+    set('guardLabel','Connect to check status');
     byId('guardPower').disabled = true;
     set('protection','Waiting for AdGuard');
     set('homeStats','Connect AdGuard to see your totals.');
     byId('chartDemo').hidden = false;
-    set('dnsStats','');
+    const preview = element('button','Show example statistics');
+    preview.onclick = ()=>previewStats('dnsStats');
+    byId('dnsStats').replaceChildren(preview);
     if (!quiet) handleError(error);
   }
 }
@@ -257,14 +217,20 @@ function renderSpeed(status) {
     const host = byId(kind+'Rate');
     host.replaceChildren();
     if (result?.down && result.up) {
-      host.append(element('strong','↓ ' + result.down.toFixed(1) + ' Mbps'),
-        element('b','↑ ' + result.up.toFixed(1) + ' Mbps'),element('small',timestamp(result.measured)));
+      const reading = element('div','','line rate');
+      reading.append(element('strong',result.down.toFixed(1) + ' Mbps'));
+      if (kind === 'internet') {
+        const [grade,style] = speedGrade(result.down);
+        reading.append(element('b',grade,style));
+      }
+      host.append(element('span','Download'),reading,
+        element('b','Upload · ' + result.up.toFixed(1) + ' Mbps'),element('small',timestamp(result.measured)));
     } else host.append(element('p',result ? 'Test failed. Please try again.' : 'No test yet.'));
     byId(kind+'Test').disabled = !!status.busy || !status.worker || (kind === 'tunnel' && (status.worker !== 'running' || status.probe.state !== 'connected'));
   }
-  const comparison = plan && internet?.down ? 'You measured ' + Math.round(100*internet.down/plan) + '% of your ' + plan + ' Mbps download plan. Wi-Fi and other traffic can affect this. ' :
+  const comparison = plan && internet?.down ? 'You measured ' + Math.round(100*internet.down/plan) + '% of your ' + plan + ' Mbps download plan. ' :
     'Enter your plan speed in Settings to compare downloads. ';
-  set('comparison',comparison+'The VPN test moves data between two programs on this Mac. Internet speed through a remote VPN needs a remote server.');
+  set('comparison','Your internet result includes Wi-Fi and other traffic. '+comparison+'The VPN test moves data between two programs on this Mac. Internet speed through a remote VPN needs a remote server.');
   set('testing',status.busy ? 'Testing ' + status.busy + ' speed…' : '');
 }
 
@@ -277,7 +243,7 @@ async function speedTest(kind) {
     for (let i=0;i<33;i++) {
       const status = await api('lab');
       renderSpeed(status);
-      if (!status.busy) return;
+      if (!status.busy) { await loadHistory(); return; }
       await new Promise(resolve=>setTimeout(resolve,2000));
     }
     throw Error('Test timed out. Reopen the server helper and try again.');
@@ -300,12 +266,17 @@ async function saveSwitches(override,groups) {
 for (const button of document.querySelectorAll('[data-mode]')) {
   button.onclick = () => saveSwitches(button.dataset.mode,household.groups);
 }
-byId('chartDemo').onclick = () => {
-  dnsDisplay('homeStats',{num_dns_queries:2486,num_blocked_filtering:408,num_replaced_parental:5,num_replaced_safebrowsing:13,
+byId('chartDemo').onclick = ()=>previewStats('homeStats');
+function previewStats(id) {
+  dnsDisplay(id,{num_dns_queries:2486,num_blocked_filtering:408,num_replaced_parental:5,num_replaced_safebrowsing:13,
+    top_queried_domains:[{'example.org':92},{'example.net':43}],
+    top_blocked_domains:[{'ads.example.org':32},{'tracker.example.net':18}],
+    replaced_parental:[0,0,1,0,1,0,2,0,1,0,0,0,0,0],
+    replaced_safebrowsing:[0,1,1,0,2,0,1,0,3,0,1,0,4,0],
     dns_queries:[130,185,175,142,75,52,117,202,310,227,203,124,301,243],
     blocked_filtering:[12,34,22,32,11,10,21,33,55,45,44,29,39,21]},'Example only · Connect AdGuard for your own activity.');
-  byId('chartDemo').hidden = true;
-};
+  if (id === 'homeStats') byId('chartDemo').hidden = true;
+}
 
 let blockCheck = 0;
 async function verifyBlocks(apply=false) {
@@ -341,13 +312,21 @@ function renderSwitches() {
   for (const [name,sites] of Object.entries(catalog)) {
     const selected = groups.includes(name);
     const line = row('common','Block '+name,override === 'normal' ? '' : 'Override active');
-    action(line,'ⓘ Sites',()=>promptChoice(name,sites.join(' · '),true));
-    const toggle = element('button',selected ? 'On' : 'Off');
+    action(line,'View sites',()=>showSites(name,sites));
+    const toggle = element('button','','slider');
     toggle.setAttribute('role','switch');
     toggle.setAttribute('aria-label','Block '+name);
     toggle.setAttribute('aria-checked',String(selected));
     toggle.disabled = override !== 'normal';
-    toggle.onclick = ()=>saveSwitches('normal',selected ? groups.filter(g=>g!==name) : [...groups,name]);
+    toggle.onclick = async ()=>{
+      toggle.disabled = true;
+      toggle.setAttribute('aria-checked',String(!selected));
+      await saveSwitches('normal',selected ? groups.filter(g=>g!==name) : [...groups,name]);
+      if (toggle.isConnected) {
+        toggle.disabled = false;
+        toggle.setAttribute('aria-checked',String(selected));
+      }
+    };
     line.append(toggle);
   }
 }
