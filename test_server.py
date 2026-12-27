@@ -93,6 +93,26 @@ class DatabaseTests(unittest.TestCase):
         row = self.db.execute("SELECT interval_seconds FROM service_monitor").fetchone()
         self.assertEqual(row["interval_seconds"],120)
 
+    def test_adguard_power_respects_parental_filter(self):
+        self.db.execute("INSERT INTO protection(singleton) VALUES(TRUE)")
+        call = Mock(return_value={"enabled": True})
+        with self.assertRaises(guard.Error):
+            main.personal.set_protection(self.db, call, False)
+        call.assert_called_once_with("parental/status")
+        call = Mock(side_effect=[{"enabled": False}, {"protection_enabled": True},
+                                 {}, {"protection_enabled": False}])
+        main.personal.set_protection(self.db, call, False)
+        call.assert_any_call("protection", {"enabled": False, "duration": 0})
+
+    def test_switch_revision(self):
+        self.db.execute("CREATE TEMP TABLE household (LIKE public.household INCLUDING ALL)")
+        self.db.execute("INSERT INTO household(singleton) VALUES(TRUE)")
+        choice = main.personal.Switches(revision=1, override="normal", groups=["YouTube"])
+        main.personal.save_switches(self.db, choice)
+        self.assertEqual(self.db.execute("SELECT groups FROM household").fetchone()["groups"], ["YouTube"])
+        with self.assertRaises(guard.Error):
+            main.personal.save_switches(self.db, choice)
+
     def test_filter_lock(self):
         protection = main.protection
         self.db.execute("INSERT INTO protection(singleton) VALUES(TRUE)")

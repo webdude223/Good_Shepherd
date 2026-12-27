@@ -121,7 +121,7 @@ def run(proposal, readers, allowed=None):
     if not isinstance(topic,str) or topic not in READS:
         if topic == "unknown":
             return {"decision":"No tools used", "sources":[], "answer":
-                    "Try asking about server health, devices, boundaries or the VPN test."}
+                    "I can check your home network or explain an alert. Try “Is everything working?” or “Any alerts?”"}
         return denied
     sources = READS[topic]
     if allowed is not None:

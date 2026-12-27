@@ -31,6 +31,31 @@ class GuardTests(unittest.TestCase):
                 return {"enabled":self.flags[key]}
             self.flags[key] = action == "enable"
 
+    def test_managed_blocks(self):
+        before = self.config["user_rules"].copy()
+        domains = ["example.com", "example.com"]
+        self.assertFalse(guard.sync_blocks(self.call, domains)["matches"])
+        self.assertEqual(self.config["user_rules"], before)
+        for _ in range(2):
+            self.assertEqual(guard.sync_blocks(self.call, domains, True)["count"], 1)
+            self.assertEqual(self.config["user_rules"], before + [
+                guard.BEGIN, "||example.com^", guard.END])
+        self.config["user_rules"].append("! after")
+        guard.sync_blocks(self.call, [], True)
+        self.assertEqual(self.config["user_rules"], before + ["! after"])
+
+    def test_managed_blocks_refuse_unsafe_changes(self):
+        self.config["enabled"] = False
+        with self.assertRaises(guard.Error):
+            guard.sync_blocks(self.call, ["example.com"], True)
+        self.config["enabled"] = True
+        for lines in ([guard.BEGIN], [guard.BEGIN, "! keep", guard.END],
+                      [guard.END, guard.BEGIN]):
+            self.config["user_rules"] = lines.copy()
+            with self.assertRaises(guard.Error):
+                guard.sync_blocks(self.call, [], True)
+            self.assertEqual(self.config["user_rules"], lines)
+
     def test_stats(self):
         data = guard.summary(self.call)
         self.assertEqual(data["stats"]["num_dns_queries"],8)

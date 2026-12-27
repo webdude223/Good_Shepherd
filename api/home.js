@@ -25,6 +25,12 @@ for (const button of document.querySelectorAll('[data-sub]')) button.onclick = (
 byId('readAlerts').onclick = () => { showPage('assistant'); subPage('notifications'); };
 
 async function subPage(name) {
+  set('subHelp', {
+    chat:'Ask a question in your own words. Try “Is everything working?” or “What can you do?”',
+    log:'Look back at recent answers and decisions. Check here to see what the assistant found or changed.',
+    notifications:'See what needs your attention. Acknowledge an alert to mark it seen, or resolve it after you’ve handled it.',
+    approvals:'See exactly what would change before you say yes. Nothing here runs without your approval.'
+  }[name]);
   for (const button of document.querySelectorAll('[data-sub]')) {
     button.setAttribute('aria-pressed',button.dataset.sub === name);
     byId(button.dataset.sub).hidden = button.dataset.sub !== name;
@@ -40,12 +46,12 @@ async function subPage(name) {
   }
 }
 
-async function guardRead(path) {
+async function guardRead(path,quiet=false) {
   const headers = {'X-DS':'dashboard'};
   if (agh) headers.Authorization = agh;
   const response = await fetch('/guard/' + path,{headers});
   if (!response.ok) {
-    byId('connect').hidden = false;
+    if (!quiet && page === 'adguard') byId('connect').hidden = false;
     throw Error('Check your AdGuard login and connection.');
   }
   return response.json();
@@ -60,7 +66,10 @@ byId('aghForm').onsubmit = event => {
 };
 
 async function lab() {
-  const {worker,probe} = await api('lab');
+  const status = await api('lab');
+  const {worker,probe} = status;
+  renderSpeed(status);
+  light('vpn',worker === 'stopped' ? 'off' : probe.state === 'connected' ? 'on' : 'attention','WireGuard test tunnel');
   const controls = byId('vpnControls');
   const stopped = worker === 'stopped';
   set('vpnState',stopped ? 'Test tunnel off' : 'Test tunnel · ' + probe.state);
@@ -95,16 +104,8 @@ async function loadPage(name) {
     if (name === 'shepherd') await loadDevices();
     if (name === 'boundaries') await schedules();
     if (name === 'adguard') {
-      set('dnsStats','');
-      set('protection','Checking AdGuard…');
-      const data = await guardRead('status');
-      byId('connect').hidden = true;
-      set('protection','DNS protection · ' + (data.protection === true ? 'On' : data.protection === false ? 'Off' : 'Unknown'));
-      for (const [key,label] of Object.entries({num_dns_queries:'Requests',num_blocked_filtering:'Blocked by rules',
-        num_replaced_parental:'Adult sites blocked',num_replaced_safebrowsing:'Threats blocked'})) {
-        row('dnsStats',label).append(element('b',data.stats[key]?.toLocaleString() ?? '—'));
-      }
-      set('dnsNote','AdGuard reporting period · Only requests reaching this resolver are counted.');
+      await loadStats(false);
+      if (household) verifyBlocks();
     }
   } catch (error) {
     if (page === name) set('notice',error.message);
@@ -141,6 +142,7 @@ async function checkFilter() {
   try {
     filter = await filterAPI('');
     const on = filter.enabled;
+    light('adult',!on ? 'off' : filter.protection ? 'on' : 'attention','Adult filter');
     const label = on ? 'Filter on' : 'Filter off';
     set('adultTitle',filter.protection === true ? label : label + ' · Check DNS protection');
     if (page !== 'adult') return;
@@ -158,9 +160,7 @@ async function checkFilter() {
     const people = filter.people;
     const missing = ['email','phone'].filter(key=>people.some(p=>p[key]) && !filter.channels[key]);
     const ready = people.length && !missing.length;
-    set('terminal','> TIME LOCK ........ ' + (on ? 'ENABLED ✓' : 'EDITABLE') +
-      '\n> ACCOUNTABILITY ... ' + (ready ? 'CONFIGURED ✓' : people.length ? 'SETUP NEEDED' : 'NO CONTACTS') +
-      '\n> LOCATION LOCK .... MOBILE PENDING');
+    terminal(on,ready,people.length,filter.protection);
     set('count',people.length + '/12');
     set('delivery',(missing.length ? 'Delivery unavailable for ' + missing.join(', ') + '. ' :
       ready ? 'Notifications on both changes. ' : 'Add someone you trust. ') +
@@ -178,6 +178,7 @@ async function checkFilter() {
       if (!on) action(line,'Remove',()=>saveFilter(people.filter((_,i)=>i!==index)));
     });
   } catch (error) {
+    light('adult','attention','Connect AdGuard');
     filter = null;
     set('adultTitle','Connect AdGuard');
     if (page === 'adult') {
@@ -248,7 +249,10 @@ byId('toggle').onclick = async () => {
     let challenge = '';
     for (let step=0;step<=2;step++) {
       const reply = await filterAPI('/toggle',{revision,enabled,step,challenge});
-      if (reply.verified) break;
+      if (reply.verified) {
+        if (enabled) celebrate(false);
+        break;
+      }
       challenge = reply.challenge;
       if (!await promptChoice(step ? 'One more time — are you sure?' : 'Turn ' + state + ' filtering?',message)) {
         if (!enabled) await promptChoice('Keep fighting the fight, soldier.',
@@ -262,6 +266,9 @@ byId('toggle').onclick = async () => {
 
 async function loadDevices() {
   const data = await api('shepherd');
+  byId('deviceDetail').hidden = true;
+  renderTraffic(data);
+  if (demoDevices) data.devices = examples;
   for (const id of ['burst','blocks']) byId(id).value = data.limits[id];
   byId('unknown').checked = data.limits.unknown;
   set('groups','');
@@ -275,13 +282,20 @@ async function loadDevices() {
   for (const [name,members] of Object.entries(groups)) {
     const group = element('details','');
     group.open = name !== 'Archived';
-    group.append(element('summary',name + ' · ' + members.length));
+    const label = element('summary',name + ' · ' + members.length);
+    label.className = groupClass(name);
+    group.append(label);
     byId('groups').append(group);
     for (const {device,info} of members) {
-      const button = element('button',device.name + ' · ' + (info ? 'Last DNS activity ' + timestamp(info.last_seen) : 'No DNS sample'));
+      const button = element('button',device.name + ' · ' + (demoDevices ? device.status : info ? 'Last DNS activity ' + timestamp(info.last_seen) : 'No DNS sample'));
       group.append(button);
+      deviceControls(group,device,demoDevices);
       button.onclick = async () => {
         try {
+          if (demoDevices) {
+            await promptChoice(device.name + ' · Sample',device.description,true);
+            return;
+          }
           const items = await api('shepherd/' + device.id);
           byId('deviceDetail').hidden = false;
           set('deviceDetail','');
@@ -303,14 +317,17 @@ byId('limits').onsubmit = async event => {
 
 async function schedules() {
   const items = await api('sites');
+  await loadHousehold();
+  renderSwitches();
   set('sites','');
   const date = new Date();
   const now = date.getHours()*60 + date.getMinutes();
   for (const item of items) {
     const {host,start,finish} = item;
-    const active = start < finish ? now>=start && now<finish : now>=start || now<finish;
+    const scheduled = start < finish ? now>=start && now<finish : now>=start || now<finish;
+    const active = wouldBlock(host,scheduled);
     const line = row('sites',host,clock(start)+' – '+clock(finish)+(active ? ' · Would block now' : ' · Outside schedule'));
-    action(line,'Preview notice',()=>promptChoice('◉‿◉  Digital Sovereignty','Your boundary for ' + host + ' is active. Take a break until ' + clock(finish) + '.',true));
+    action(line,'Preview notice',()=>promptChoice('◉‿◉  Good Shepherd',active ? 'Your boundary for ' + host + ' is active. Time for a break.' : 'Your current settings allow ' + host + '.',true));
     action(line,'Remove',async()=>{ await api('sites',{host,start,end:finish,remove:true}); await schedules(); });
   }
 }

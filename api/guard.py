@@ -115,3 +115,43 @@ def change(call, kind, target, enabled):
         else:
             raise Error(400, "Enter a domain such as example.org without a URL or path.")
         raise Error(502, "Change could not be verified. Refresh before retrying.")
+
+
+BEGIN = "! Good Shepherd managed blocks begin"
+END = "! Good Shepherd managed blocks end"
+
+
+def split_managed(items):
+    if BEGIN not in items and END not in items:
+        return items, []
+    if items.count(BEGIN) != 1 or items.count(END) != 1 or items.index(END) < items.index(BEGIN):
+        raise Error(409, "Check the Good Shepherd section in AdGuard’s custom rules.")
+    start, end = items.index(BEGIN), items.index(END)
+    managed = items[start+1:end]
+    if any(not (line.startswith("||") and line.endswith("^") and domain_pattern.fullmatch(line[2:-1]))
+           for line in managed):
+        raise Error(409, "Move custom rules outside the Good Shepherd section first.")
+    return items[:start]+items[end+1:], managed
+
+
+def sync_blocks(call, domains, apply=False):
+    with writes:
+        status = call("status")
+        config = call("filtering/status")
+        original = rules(config)
+        other, managed = split_managed(original)
+        desired = ["||"+domain+"^" for domain in sorted(set(domains))]
+        if any(not domain_pattern.fullmatch(domain) for domain in domains):
+            raise Error(400, "Invalid website in boundary list.")
+        available = status.get("protection_enabled") is True and config.get("enabled") is True
+        if apply and desired and not available:
+            raise Error(409, "Enable AdGuard protection and rule filtering before applying blocks.")
+        if apply and desired != managed:
+            if rules(call("filtering/status")) != original:
+                raise Error(409,"Rules changed. Refresh before applying.")
+            after = other + ([BEGIN,*desired,END] if desired else [])
+            call("filtering/set_rules",{"rules":after})
+            if rules(call("filtering/status")) != after:
+                raise Error(502,"Check the saved rules in AdGuard before trying again.")
+            managed = desired
+        return {"count":len(managed),"planned":len(desired),"matches":managed==desired,"available":available}

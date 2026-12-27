@@ -11,6 +11,9 @@ import activity
 import delegation
 import resources
 import protection
+import personal
+import json
+from psycopg.types.json import Jsonb
 import tunnel
 from pathlib import Path
 from fastapi import FastAPI, Query, Request, Response
@@ -50,6 +53,7 @@ async def lifespan(app):
         activity.initialize(db)
         delegation.initialize(db)
         protection.initialize(db)
+        personal.initialize(db)
     notifier = asyncio.create_task(delivery_loop())
     worker = asyncio.create_task(monitor_services())
     try:
@@ -283,7 +287,8 @@ def monitor_dns(request: Request):
         devices = inventory.inventory(db, "list")
     sample = monitor.collect(call, devices)
     with database() as db:
-        activity.network(db, sample, devices, status.get("protection_enabled"))
+        if db.execute("SELECT active FROM household").fetchone()["active"]:
+            activity.network(db, sample, devices, status.get("protection_enabled"))
     return sample
 
 
@@ -534,7 +539,7 @@ def console():
 
 
 @app.get("/server/{asset}", include_in_schema=False)
-def console_asset(asset: Literal["console.js","console.css","home.js","land.json","map.js"]):
+def console_asset(asset: Literal["console.js","console.css","home.js","land.json","map.js","family.js"]):
     return FileResponse(Path(__file__).with_name(asset))
 
 
@@ -559,6 +564,16 @@ def prepare_request(text):
     if answer:
         return answer, None
     topic = text.strip().casefold().rstrip("?.!")
+    if re.search(r"\b(what can you do|what can you help|give me an example|how can you help|what do you do)\b",topic) or topic in ("hello","hi","help","hey"):
+        return dict(decision="Read only",sources=[],provider="Good Shepherd",
+                    answer="Hi! I can check for trouble, explain what got blocked, or help you change a setting. "
+                           "Try “Is everything working?” or “Any alerts?” To try a change, ask “Rename Kitchen TV to Den” using a saved device. You’ll see a preview before anything changes."), None
+    if topic in ("is everything working","is my network working","is everything okay"):
+        states = server_status()
+        failed = [gateway.SERVICES[k][0] for k,v in states.items() if v not in ("ready","connected","disabled")]
+        message = ("I couldn’t reach " + ", ".join(failed) + ". Open Settings to check again." if failed else
+                   "Good Shepherd’s local tools are responding. Open AdGuard to check whether your devices are sending requests through protection.")
+        return dict(decision="Read only",sources=["server"],provider="Good Shepherd",answer=message), None
     interval = re.fullmatch(r"set service checks to (60|90|120) seconds", topic)
     if interval:
         seconds = int(interval[1])
@@ -763,7 +778,7 @@ def ai_history(request: Request):
 def shepherd(request: Request):
     delegation.authorize(request,"owner")
     with database() as db:
-        return {"devices":inventory.inventory(db,"list"),
+        return {"devices":inventory.inventory(db,"list"),"series":personal.traffic(db),
                 "limits":db.execute("SELECT * FROM shepherd_settings").fetchone(),
                 "history":db.execute("""SELECT s.device,s.last_seen,count(a.id) AS samples,
                     s.last_seen < now()-interval '30 days' AS archived
@@ -816,6 +831,7 @@ def save_site(body: Site, request: Request):
     if not guard.domain_pattern.fullmatch(host) or body.start == body.end:
         raise guard.Error(400,"Enter a domain and two distinct times.")
     with database() as db:
+        db.execute("UPDATE household SET revision=revision+1")
         if body.remove:
             db.execute("DELETE FROM site_schedules WHERE host=%s",(host,))
         else:
@@ -826,8 +842,15 @@ def save_site(body: Site, request: Request):
     return {"saved":True}
 
 
+class Speed(BaseModel):
+    kind: Literal["internet","tunnel"]
+    down: float = Field(ge=0,le=1000000)
+    up: float = Field(ge=0,le=1000000)
+
+
 class WorkerState(BaseModel):
     running: StrictBool
+    speed: Optional[Speed] = None
 
 
 @app.post("/vpn-worker")
@@ -837,6 +860,12 @@ def worker_poll(body: WorkerState, request: Request):
             request.headers.get("authorization","").encode(),("Bearer "+secret).encode()):
         raise guard.Error(401,"VPN helper credential required.")
     cache.set("lab:state","running" if body.running else "stopped",ex=12)
+    if body.speed and cache.get("lab:busy") == body.speed.kind.encode():
+        result = dict(body.speed.model_dump(),measured=datetime.now(timezone.utc).isoformat())
+        with cache.pipeline() as pipeline:
+            pipeline.set("lab:"+body.speed.kind,json.dumps(result),ex=86400)
+            pipeline.delete("lab:busy")
+            pipeline.execute()
     action = cache.getdel("lab:action")
     return {"action":action.decode() if action else None}
 
@@ -845,16 +874,95 @@ def worker_poll(body: WorkerState, request: Request):
 def lab_state(request: Request):
     delegation.authorize(request,"owner")
     state = cache.get("lab:state")
-    return {"worker":state.decode() if state else None,"probe":tunnel.status()}
+    speeds = {kind:json.loads(cache.get("lab:"+kind) or "null") for kind in ("internet","tunnel")}
+    return {"worker":state.decode() if state else None,"probe":tunnel.status(),
+            "speeds":speeds,"busy":cache.get("lab:busy")}
 
 
 @app.post("/owner/lab/{action}")
-def lab_control(action: Literal["start","stop"], request: Request):
+def lab_control(action: Literal["start","stop","internet","tunnel"], request: Request):
     delegation.authorize(request,"owner")
     if not cache.exists("lab:state"):
         raise guard.Error(503,"Run Open Server.command to connect the VPN helper.")
+    if action == "tunnel" and tunnel.status()["state"] != "connected":
+        raise guard.Error(409,"Start the test tunnel and wait for a reply first.")
+    with cache.lock("lab:submit",timeout=5,blocking_timeout=2):
+        if cache.exists("lab:action","lab:busy"):
+            raise guard.Error(409,"A test or VPN change is already running.")
+        with cache.pipeline() as pipeline:
+            if action in ("internet","tunnel"):
+                pipeline.set("lab:busy",action,ex=60)
+            pipeline.set("lab:action",action,ex=8)
+            pipeline.execute()
     with database() as db:
         activity.log(db,"admin","Owner requested VPN lab " + action)
-    if not cache.set("lab:action",action,ex=8,nx=True):
-        raise guard.Error(409,"A VPN request is pending.")
     return {"queued":True}
+
+
+@app.get("/owner/household")
+def get_household(request: Request):
+    delegation.authorize(request,"owner")
+    with database() as db:
+        return personal.settings(db)
+
+
+@app.post("/owner/profile")
+def set_profile(body: personal.Profile, request: Request):
+    delegation.authorize(request,"owner")
+    with database() as db:
+        db.execute("UPDATE household SET profile=%s",(Jsonb(body.model_dump()),))
+    return {"saved":True}
+
+
+@app.post("/owner/switches")
+def set_switches(body: personal.Switches, request: Request):
+    delegation.authorize(request,"owner")
+    with database() as db:
+        personal.save_switches(db,body)
+        activity.log(db,"admin","Updated website boundary preview")
+    return {"saved":True}
+
+
+class Power(BaseModel):
+    enabled: StrictBool
+
+
+@app.post("/owner/monitoring")
+def set_monitoring(body: Power, request: Request):
+    delegation.authorize(request,"owner")
+    with database() as db:
+        db.execute("UPDATE household SET active=%s",(body.enabled,))
+        activity.log(db,"admin","Device activity recording " + ("on" if body.enabled else "off"))
+    return {"enabled":body.enabled}
+
+
+@app.post("/owner/adguard")
+def set_adguard(body: Power, request: Request):
+    call = parental_client(request)
+    with database() as db:
+        personal.set_protection(db,call,body.enabled)
+        activity.log(db,"admin","AdGuard protection " + ("on" if body.enabled else "off"))
+    return {"enabled":body.enabled}
+
+
+@app.get("/owner/blocks")
+@app.post("/owner/blocks")
+def boundary_blocks(request: Request, revision: Optional[int] = None):
+    call = parental_client(request)
+    apply = request.method == "POST"
+    with database() as db:
+        current = db.execute("SELECT * FROM household FOR UPDATE").fetchone()
+        if apply and revision != current["revision"]:
+            raise guard.Error(409,"Your choices changed. Refresh and review them.")
+        groups = current["groups"]
+        domains = set()
+        if current["override"] == "block":
+            groups = personal.GROUPS
+            domains.update(r["host"] for r in db.execute("SELECT host FROM site_schedules").fetchall())
+        if current["override"] != "allow":
+            for group in groups:
+                domains.update(personal.GROUPS[group])
+        result = guard.sync_blocks(call,domains,apply)
+        if apply:
+            activity.log(db,"admin",f"Applied {len(domains)} Good Shepherd DNS blocks")
+        return result

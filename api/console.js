@@ -26,7 +26,7 @@ async function api(path, body, extra = {}) {
   });
   const data = await response.json();
   if (session !== token) throw Error('Session changed.');
-  if (response.status === 401 && !path.startsWith('filter') && !byId('workspace').hidden) location.reload();
+  if (response.status === 401 && path !== 'adguard' && !path.startsWith('blocks') && !path.startsWith('filter') && !byId('workspace').hidden) location.reload();
   if (!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : 'Check the request and retry.');
   return data;
 }
@@ -57,6 +57,8 @@ function action(parent, label, callback) {
 
 function showPage(name) {
   page = name;
+  byId('menu').hidden = true;
+  byId('avatar').setAttribute('aria-expanded','false');
   set('domains','');
   byId('requests').textContent = 'Show latest 25';
   byId('connect').hidden = true;
@@ -139,7 +141,7 @@ function renderHistory(history) {
     set('network','DNS protection ' + protection + ' · ' + d.queries + ' requests · ' + d.blocked +
       ' blocked · ' + d.clients + ' clients over 15 minutes ending ' + timestamp(network.happened) +
       (d.partial ? ' · Partial sample' : ''));
-  } else set('network','Waiting for an authenticated DNS sample.');
+  } else set('network','');
   if (!alerts.length) set('alerts','No open alerts.');
   for (const alert of alerts) {
     const line = row('alerts',alert.message,timestamp(alert.happened) + (alert.acknowledged ? ' · Acknowledged' : ''));
@@ -186,16 +188,25 @@ async function refresh() {
       const data = await api('overview');
       if (ticket !== sequence) return;
       renderSystem(data);
+      serviceLights(data.services);
       renderHistory(data.history);
       set('aiState',data.services.inference === 'ready' ? 'Your local AI is ready.' : 'Local AI · ' + data.services.inference);
       set('vpnState','Test tunnel · ' + data.services.vpn_lab);
       set('vpnSummary','Test tunnel ' + data.services.vpn_lab + '. Your device is outside the tunnel.');
+      byId('account').hidden = false;
       byId('talk').hidden = false;
       const first = !byId('login').hidden;
       byId('login').hidden = true;
       byId('workspace').hidden = byId('logout').hidden = false;
+      if (first) {
+        await loadHousehold();
+        loadStats(true);
+      }
       if (first && document.querySelector('[data-page="' + CSS.escape(location.hash.slice(1)) + '"]')) showPage(location.hash.slice(1));
-      else if (page === 'overview') checkFilter();
+      else if (page === 'overview') {
+        checkFilter();
+        if (!first) loadStats(true);
+      }
     }
   } catch (error) {
     if (ticket === sequence) set('notice',error.message);
@@ -256,5 +267,7 @@ byId('sample').onclick = async () => {
 setInterval(() => {
   if (document.hidden || byId('workspace').hidden || byId('ask').inert) return;
   if (page === 'overview' || page === 'assistant') refresh();
+  if (page === 'adguard') loadStats(false);
+  if (page === 'vpn' && !testing) lab().catch(handleError);
   if (page === 'adult' && filter?.enabled && !byId('prompt').open && byId('person').hidden) checkFilter();
 },60000);

@@ -111,5 +111,70 @@ input:disabled,button:disabled {cursor:not-allowed;opacity:.5}
 #vpn section h2 {margin:6px 0}
 #vpn .columns section {margin-top:0}
 #vpnControls button:disabled {opacity:.65}
+
+.byline {display:block;font:12px/1.4 system-ui;color:var(--soft);letter-spacing:0}
+.crook {display:inline-block;width:38px;height:42px;position:relative;background:#153a34;border-radius:13px}
+.crook::before {content:'';position:absolute;width:11px;height:12px;left:10px;top:7px;border:3px solid var(--mint);border-bottom:0;border-radius:12px 12px 0 5px}
+.crook::after {content:'';position:absolute;width:3px;height:20px;left:24px;top:15px;background:var(--mint);border-radius:4px}
+nav [data-state]::after {content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--status);margin-left:7px;vertical-align:2px;box-shadow:0 0 8px color-mix(in srgb,var(--status),transparent 60%)}
+nav [data-state=on] {--status:#60e4a0}
+nav [data-state=attention] {--status:#ffcf61}
+nav [data-state=off] {--status:#ff7c88}
+nav [data-page] {padding:9px 10px}
+.account {position:relative}
+#avatar,#avatar img {width:42px;height:42px;border-radius:50%;padding:0;object-fit:cover}
+#avatar {background:#214538;color:var(--mint);border:1px solid #468573;overflow:hidden}
+#menu {position:absolute;right:0;top:50px;border:1px solid #405461;border-radius:14px;z-index:6;background:#14222f;padding:12px;min-width:196px;box-shadow:0 14px 35px #0007}
+#menu>* {display:block;width:100%;text-align:left;overflow-wrap:anywhere;padding:10px;border:none}
+#menu button:hover {background:#203947}
+#glossary {width:min(620px,95%);max-height:82vh}
+.blip,blockquote {border-left:3px solid var(--mint);background:#10252a;padding:14px 18px;border-radius:5px 12px 12px 5px;margin:15px 0;color:#cee2e8;max-width:88ch}
+blockquote {background:transparent;font-size:17px}
+blockquote small {margin-left:8px}
+#terminal span,#steps span,.tests strong,.tests small,.tests b {display:block}
+#steps {line-height:2}
+.off,.group-Restricted {color:#ff8c96}
+.group-Trusted,.chartKey {color:#77e5c1}
+.group-Guest {color:#8abaff}
+.group-IoT {color:#ffd15d}
+.group-Archived {color:#b9a3e8}
+#widgets [data-widget=AdGuard] {grid-column:span 2;grid-row:span 2;order:-1}
+.wide {width:100%}
+#widgets #dnsTitle {display:none}
+#widgets #network {margin:2px 0 16px;font-size:13px}
+#widgets #homeStats p {margin:4px 0 10px;font-size:13px}
+.totals {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}
+.totals b {font-size:clamp(19px,2.3vw,29px);display:block;letter-spacing:-.7px;overflow-wrap:anywhere}
+.totals span,.chartKey {font-size:13px}
+.totals span {color:var(--soft)}
+.totals>div:nth-child(2) b {color:#ffb875}
+.totals>div:nth-child(3) b {color:#bba5ff}
+.totals>div:nth-child(4) b {color:#ff8c96}
+#homeStats canvas,#dnsStats canvas,#trafficPlot {width:100%;display:block}
+#trafficPlot {height:235px}
+.tests strong {font-size:26px;color:var(--mint)}
+.tests small {margin:8px 0}
+#groups .deviceActions {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 18px}
+#groups .deviceActions button {margin:0;padding:5px 10px;font-size:13px}
+#legend {font-size:13px;justify-content:flex-start;gap:18px}
+#insight {color:#ffcf61}
+#override [aria-pressed=true],button[aria-checked=true] {color:#062f25;background:var(--mint)}
+#common .item button {min-width:64px}
+#guide {margin-left:auto}
+#refresh {margin-left:0}
+#profilePanel .columns {margin-bottom:0}
+@media(max-width:720px) {
+ #widgets [data-widget=AdGuard] {grid-column:1;grid-row:auto}
+ .totals {grid-template-columns:1fr 1fr}
+ .tools small {display:none}
+ .tools {justify-content:space-between}
+ #guide {margin-left:0}
+ header .wrap {gap:12px}
+ .tests>div {padding:12px 0}
+ .tests>div+div {border-top:1px solid var(--line)}
+ .brand {font-size:18px}
+ #widgets {grid-template-columns:1fr}
+ nav [data-page] {white-space:nowrap}
+}
 #notice:not(:empty) {position:sticky;top:0;background:#132330;padding:10px;z-index:1}
 @media(max-width:600px){nav{flex-wrap:nowrap;overflow-x:auto}nav button{white-space:nowrap}.brand{font-size:16px}.tools small{max-width:65%}#terminal{font-size:12px;padding:12px}}

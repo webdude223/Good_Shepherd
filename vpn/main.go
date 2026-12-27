@@ -1,8 +1,10 @@
-// Closed two-peer lab. Only the in-process UDP echo socket uses the tunnel.
+// Closed two-peer lab. Only local echo and throughput tests use the tunnel.
 package main
 
 import (
     "bytes"
+    "context"
+    "io"
     "crypto/ecdh"
     "crypto/rand"
     "encoding/hex"
@@ -91,7 +93,68 @@ func probe(n *netstack.Net) {
     }
 }
 
+// Transfer a fixed, bounded payload in each direction inside WireGuard.
+const sampleBytes = 16 << 20
+var speedAddress = netip.MustParseAddrPort(gateway+":9192")
+
+func speedServer(n *netstack.Net) {
+    listener, err := n.ListenTCPAddrPort(speedAddress)
+    if err != nil { log.Print("speed test unavailable"); return }
+    defer listener.Close()
+    payload := make([]byte, sampleBytes)
+    for {
+        c, err := listener.Accept()
+        if err != nil { return }
+        c.SetDeadline(time.Now().Add(20*time.Second))
+        if _, err := io.Copy(c, bytes.NewReader(payload)); err == nil {
+            if _, err := io.CopyN(io.Discard, c, sampleBytes); err == nil {
+                c.Write([]byte{1})
+            }
+        }
+        c.Close()
+    }
+}
+
+func testSpeed(n *netstack.Net) (float64, float64, error) {
+    ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+    defer cancel()
+    c, err := n.DialContextTCPAddrPort(ctx,speedAddress)
+    if err != nil { return 0,0,err }
+    defer c.Close()
+    c.SetDeadline(time.Now().Add(20*time.Second))
+    payload := make([]byte, sampleBytes)
+    start := time.Now()
+    if _,err := io.ReadFull(c,payload); err != nil { return 0,0,err }
+    down := sampleBytes*8 / time.Since(start).Seconds()/1e6
+    start = time.Now()
+    if _,err := io.Copy(c,bytes.NewReader(payload)); err != nil { return 0,0,err }
+    if _,err := io.ReadFull(c,payload[:1]); err != nil { return 0,0,err }
+    return down, sampleBytes*8/time.Since(start).Seconds()/1e6,nil
+}
+
+func speedRequests(n *netstack.Net) {
+    for {
+        time.Sleep(time.Second)
+        if os.Remove(dir+"speed.request") != nil { continue }
+        down,up,err := testSpeed(n)
+        result,_ := json.Marshal(map[string]any{"down":down,"up":up,"ok":err==nil})
+        publish("speed.json",result)
+    }
+}
+
 func main(){
+    if os.Args[1]=="speed" {
+        os.Remove(dir+"speed.json")
+        publish("speed.request",[]byte("run"))
+        for attempt:=0;attempt<30;attempt++ {
+            time.Sleep(time.Second)
+            if data,err:=os.ReadFile(dir+"speed.json");err==nil {
+                fmt.Println(string(data))
+                return
+            }
+        }
+        os.Exit(1)
+    }
     role:=os.Args[1]
     local,remote,other:=gateway,client,"client"
     if role=="client" {local,remote,other=client,gateway,"gateway"} else if role!="gateway" {log.Fatal("invalid role")}
@@ -105,5 +168,5 @@ func main(){
     if err:=dev.Up();err!=nil {log.Fatal(err)}
     publish(role+".pub",key.PublicKey().Bytes())
     go configure(dev,other,remote)
-    if role=="client" {probe(n)} else {echo(n)}
+    if role=="client" {go speedRequests(n); probe(n)} else {go speedServer(n); echo(n)}
 }
