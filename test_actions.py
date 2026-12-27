@@ -4,6 +4,22 @@ from api import actions
 
 
 class Actions(unittest.TestCase):
+    def test_profile_preview(self):
+        self.assertEqual(actions.parse('Please set profile for "Kitchen TV" to iot'),
+                         ("profile", "Kitchen TV", "IoT"))
+        self.assertIsNone(actions.parse("How do I set profile for TV to Guest?"))
+        with self.assertRaises(ValueError):
+            actions.parse("Set profile for TV to Admin")
+        row = dict(name="TV", address="192.0.2.1", profile="Guest",
+                   internet=False, lan=True, revision=5)
+        plan, answer = actions.profile_change(row, "Guest")
+        self.assertEqual(plan["device"], dict(row, internet=True, lan=False))
+        self.assertIn("Current: Guest · internet off · local network on", answer)
+        self.assertIn("Proposed: Guest · internet on · local network off", answer)
+        self.assertTrue(row["lan"])
+        with self.assertRaises(ValueError):
+            actions.profile_change(plan["device"], "Guest")
+
     def test_explicit_only(self):
         self.assertIsNone(actions.parse('How many devices are saved?'))
         self.assertIsNone(actions.parse('Tell me how to rename TV to Lamp'))

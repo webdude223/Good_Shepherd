@@ -27,6 +27,12 @@ if [[ ! -e .env ]]; then
   password=$(openssl rand -hex 32)
   echo "DB_PASSWORD=$password" > .env
 fi
+for role in READ OWNER VAL; do
+  if ! grep -q "^DS_${role}_TOKEN=" .env; then
+    token=$(openssl rand -hex 32)
+    printf '\nDS_%s_TOKEN=%s\n' "$role" "$token" >> .env
+  fi
+done
 project_compose config -q
 echo "Starting Digital Sovereignty. First build downloads a 1.12 GB local model."
 # Keep only this run's startup diagnostics, never the expanded Compose configuration.
@@ -43,7 +49,8 @@ dashboard=http://127.0.0.1:8100
 curl -fsS --max-time 8 "$dashboard/health" || fail_start "API health check failed. Check api, postgres and redis in Docker Desktop."
 echo
 curl -fsS --max-time 5 -o /dev/null "$dashboard/" || fail_start "Dashboard did not respond."
-echo "Digital Sovereignty at $dashboard/"
+echo "Server console at $dashboard/server"
+echo "Network dashboard at $dashboard/"
 echo "API docs at $dashboard/docs"
 if curl -fsS --max-time 3 -o /dev/null http://127.0.0.1:3080/login.html 2>/dev/null; then
   echo "AdGuard Home at http://127.0.0.1:3080/"

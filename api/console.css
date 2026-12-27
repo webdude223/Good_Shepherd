@@ -1,0 +1,65 @@
+* {box-sizing:border-box}
+:root {color-scheme:dark; --mint:#77e5c1; --line:#283743; --soft:#a5bac6; --amber:#ffca87}
+body {margin:0; background:#0a1118; color:#edf5f7; font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+[hidden] {display:none!important}
+.wrap {max-width:1150px; margin:auto; padding:0 24px}
+header {background:#101b25; border-bottom:1px solid var(--line); padding:20px 0}
+.line,.brand,nav,.item,#filters,.chips {display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+.line,.item {justify-content:space-between}
+.brand {font-size:18px; font-weight:650; letter-spacing:-.4px}
+.mark {border:1px solid var(--mint); border-radius:12px 12px 16px 16px; color:var(--mint); padding:5px 7px; font:600 15px/1.5 monospace}
+a,summary {color:var(--mint); text-decoration:none; cursor:pointer}
+a:hover,summary:hover {text-decoration:underline}
+button,input {font:inherit; color:inherit; background:#14232f; border:1px solid #354956; border-radius:9px; padding:9px 14px; min-width:0}
+input {background:#0b151e; width:100%; flex:1}
+button {cursor:pointer;font-weight:550}
+button:hover {border-color:var(--mint)}
+button:disabled {opacity:.55; cursor:wait}
+.primary {background:var(--mint); color:#072a23; border-color:transparent}
+.primary:hover {background:#a3f5da}
+nav {margin:22px 0 35px; gap:5px}
+nav [data-page] {background:none; border-color:transparent; color:var(--soft)}
+nav [aria-current],nav [data-page]:hover {color:var(--mint); background:#12322e}
+#refresh {margin-left:auto}
+#badge {color:var(--amber)}
+h1,h2,p {margin:0}
+h1 {font-size:clamp(29px,4vw,42px); letter-spacing:-1.4px; line-height:1.2; margin:7px 0 12px}
+h2 {font-size:19px; letter-spacing:-.3px; margin:0 0 12px}
+p,label {color:var(--soft)}
+label {display:block; font-size:14px; margin:12px 0 7px}
+p {margin:10px 0}
+small,.tag {font:12px/1.5 ui-monospace,monospace; color:var(--soft); letter-spacing:.04em}
+small {text-transform:uppercase}
+section,.metric {background:#101c26; border:1px solid var(--line); border-radius:16px; padding:22px; margin:16px 0}
+#login {max-width:470px; margin:12vh auto 0; padding:32px}
+#notice {color:var(--amber); white-space:pre-line; text-align:center}
+#metrics,.columns {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px}
+.columns {grid-template-columns:1fr 1fr; margin-bottom:45px}
+.columns>div {min-width:0}
+.metric {margin:14px 0 0}
+.metric b {display:block; font-size:26px; letter-spacing:-.8px; margin:4px 0}
+.item {padding:13px 0; border-top:1px solid var(--line); overflow-wrap:anywhere}
+.item>div {flex:1; min-width:120px}
+.tag {display:block}
+.ok {color:var(--mint)}
+.warn {color:var(--amber)}
+.chips {gap:6px; margin-top:12px}
+.chips button,.item button {font-size:13px; padding:6px 9px}
+#answer,.preview {white-space:pre-line; overflow-wrap:anywhere; margin:15px 0}
+#answer:not(:empty) {padding:14px; background:#0a151f; border-radius:10px}
+details {margin-top:14px; font-size:14px}
+#filters {align-items:end}
+#filters label {margin:0}
+#filters label:nth-child(2) {flex:1; min-width:180px}
+#filters input {display:block; margin-top:5px}
+#events {margin:18px 0}
+@media(max-width:740px) {
+  .wrap {padding:0 14px}
+  .columns,#metrics {grid-template-columns:1fr; gap:0}
+  section,#login {padding:16px}
+  .metric {display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:5px; padding:12px 16px}
+  .metric b {font-size:20px}
+  nav button {font-size:14px; padding:8px}
+  #refresh {margin-left:0}
+  header {padding:12px 0}
+}

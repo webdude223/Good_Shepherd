@@ -84,6 +84,10 @@ services:
       - vpn-state:/exchange:ro
     environment:
       PGPASSWORD: ${DB_PASSWORD:?Run Start.command first}
+      DS_READ_TOKEN: ${DS_READ_TOKEN:-}
+      DS_RETENTION_DAYS: ${DS_RETENTION_DAYS:-30}
+      DS_OWNER_TOKEN: ${DS_OWNER_TOKEN:-}
+      DS_VAL_TOKEN: ${DS_VAL_TOKEN:-}
     ports:
       - "127.0.0.1:8100:8000"
     depends_on:

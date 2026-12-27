@@ -1,0 +1,128 @@
+"""Run with docker compose exec -T api python -B - < test_server.py for PostgreSQL tests."""
+import os
+import sys
+import unittest
+from datetime import datetime, timedelta, timezone
+from unittest.mock import Mock
+from uuid import uuid4
+
+if __name__ == "__main__" and os.path.isfile("/app/main.py"):
+    import main
+    import activity
+    import delegation
+    import gateway
+    import incidents
+    import guard
+else:
+    from api import incidents, gateway
+
+
+class History(unittest.TestCase):
+    def test_history_permissions(self):
+        reader = Mock()
+        self.assertEqual(gateway.history_answer(reader, incidents.summary, set())["decision"], "Denied")
+        reader.assert_not_called()
+        self.assertEqual(gateway.history_period("What went down today?"), "today")
+        self.assertIsNone(gateway.history_period("delete service history"))
+
+    def test_summary(self):
+        now = datetime.now(timezone.utc)
+        data = dict(since=now, monitor={"first_check": now, "last_check": now},
+                    incidents=[dict(service="redis", detected_at=now, reason="unavailable", recovered_at=None)])
+        self.assertIn("no recovery recorded", incidents.summary(data, gateway.SERVICES))
+        data["incidents"][0]["recovered_at"] = now
+        self.assertIn("recovered", incidents.summary(data, gateway.SERVICES))
+
+
+@unittest.skipUnless("main" in globals(), "Requires API container and PostgreSQL")
+class DatabaseTests(unittest.TestCase):
+    def setUp(self):
+        self.db = main.database()
+        self.addCleanup(self.db.close)
+        self.db.execute("SET LOCAL search_path TO pg_temp")
+        for table in ("service_incidents","service_monitor","activity","delegations","devices",
+                      "boundary_rules","boundary_events"):
+            self.db.execute(f"CREATE TEMP TABLE {table} (LIKE public.{table} INCLUDING ALL)")
+        for table in ("activity","service_incidents","boundary_events"):
+            self.db.execute(f"ALTER TABLE {table} ALTER COLUMN id DROP DEFAULT")
+            self.db.execute(f"ALTER TABLE {table} ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY")
+        self.now = datetime.now(timezone.utc)
+
+    def test_outage(self):
+        def sample(minutes, state):
+            incidents.record(self.db, {"redis":state}, self.now+timedelta(minutes=minutes), 30)
+        sample(-3000,"unavailable")
+        sample(-5,"unavailable")
+        sample(-4,"unknown")
+        rows = activity.alerts(self.db)
+        self.assertEqual(len(rows),1)
+        self.assertTrue(activity.review(self.db,"service",rows[0]["id"],"acknowledge"))
+        sample(-2,"ready")
+        sample(-3,"unavailable")
+        self.assertFalse(activity.alerts(self.db))
+        sample(-1,"unavailable")
+        self.assertEqual(len(incidents.report(self.db,self.now-timedelta(days=1))["incidents"]),2)
+        sample(31*1440,"unavailable")
+        self.assertEqual(len(incidents.report(self.db,self.now-timedelta(days=1))["incidents"]),1)
+
+    def test_network(self):
+        ip = "192.0.2.55"
+        device = dict(address=ip,id=uuid4())
+        sample = dict(queries=[64],blocked=[10],skipped=0,capped=False,clients=[
+            dict(address=ip,name="Private",queries=64,blocked=10,threats=1,last_minute=64)])
+        for _ in range(2):
+            activity.network(self.db,sample,[device],True)
+        alerts = activity.alerts(self.db)
+        self.assertEqual(len(alerts),3)
+        self.assertTrue(activity.review(self.db,"network",alerts[0]["id"],"resolve"))
+        self.assertEqual(len(activity.alerts(self.db)),2)
+        report = activity.report(self.db,self.now.date(),"saved device")
+        self.assertEqual(report["total"],1)
+        self.assertNotIn(ip,str(report))
+        self.assertNotIn("Private",str(report))
+        self.assertEqual(report["counts"],{"device":1})
+
+    def test_monitor_setting(self):
+        incidents.record(self.db, {"redis":"ready"},self.now,30)
+        plan = {"kind":"monitor","seconds":120,"revision":1}
+        main.execute_plan(self.db, plan)
+        with self.assertRaises(guard.Error):
+            main.execute_plan(self.db, plan)
+        incidents.record(self.db, {"redis":"ready"}, self.now+timedelta(minutes=3),30)
+        row = self.db.execute("SELECT interval_seconds FROM service_monitor").fetchone()
+        self.assertEqual(row["interval_seconds"],120)
+
+    def test_approval(self):
+        identifier = uuid4()
+        command = "Block gaming after 9 PM for Trusted"
+        def prepare():
+            plan, answer = main.actions.schedule(main.actions.parse(command),[])
+            return dict(answer=answer,decision="Approval required"),plan
+        result = delegation.submit(self.db,"val",identifier,command,prepare)
+        self.assertEqual(result["status"],"pending")
+        self.assertEqual(result,delegation.submit(self.db,"val",identifier,command,None))
+        self.assertEqual(len(delegation.queue(self.db)),1)
+        with self.assertRaises(guard.Error):
+            delegation.submit(self.db,"val",identifier,"different",None)
+        with self.assertRaises(guard.Error):
+            delegation.lookup(self.db,identifier,"owner")
+        approved = delegation.decide(self.db,identifier,"approve",main.execute_plan)
+        self.assertEqual(approved["status"],"executed")
+        with self.assertRaises(guard.Error):
+            delegation.decide(self.db,identifier,"approve",main.execute_plan)
+        self.assertEqual(len(main.boundaries.read(self.db)["rules"]),1)
+        for expired in (False,True):
+            identifier = uuid4()
+            delegation.submit(self.db,"val",identifier,command,prepare)
+            if expired:
+                self.db.execute("UPDATE delegations SET expires=now()-interval '1 minute'")
+                with self.assertRaises(guard.Error):
+                    delegation.decide(self.db,identifier,"approve",main.execute_plan)
+            else:
+                cancelled = delegation.decide(self.db,identifier,"cancel",main.execute_plan)
+                self.assertEqual(cancelled["status"],"cancelled")
+        self.assertFalse(delegation.queue(self.db))
+
+
+if __name__ == "__main__":
+    unittest.main()

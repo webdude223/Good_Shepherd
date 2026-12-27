@@ -10,6 +10,11 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def do_GET(self):
+        if self.path != "/health":
+            return self.send_error(404)
+        self.respond(router.health())
+
     def do_POST(self):
         if self.path not in ("/plan", "/explain"):
             return self.send_error(404)
@@ -32,9 +37,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(facts, str) or len(facts) > 2400:
                     raise ValueError()
                 result = {"text": router.explain(question, facts)}
-            data = json.dumps(result).encode()
         except Exception:
             return self.send_error(503)
+        self.respond(result)
+
+    def respond(self, result):
+        data = json.dumps(result).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))

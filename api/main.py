@@ -1,6 +1,18 @@
+import asyncio
+import logging
+import os
+from collections import deque
+from datetime import date, datetime, timedelta, timezone
 import re
+import secrets
+import gateway
+import incidents
+import activity
+import delegation
+import resources
+import tunnel
 from pathlib import Path
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, StrictBool, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -19,6 +31,10 @@ from contextlib import asynccontextmanager
 import psycopg
 import redis
 
+RETENTION_DAYS = int(os.getenv("DS_RETENTION_DAYS", "30"))
+if not 1 <= RETENTION_DAYS <= 3650:
+    raise ValueError("DS_RETENTION_DAYS must be between 1 and 3650.")
+
 def database():
     return psycopg.connect(host="postgres", dbname="sovereignty", user="postgres",
                            connect_timeout=3, row_factory=dict_row)
@@ -29,25 +45,44 @@ async def lifespan(app):
     with database() as db:
         inventory.initialize(db)
         boundaries.initialize(db)
-    yield
+        incidents.initialize(db)
+        activity.initialize(db)
+        delegation.initialize(db)
+    worker = asyncio.create_task(monitor_services())
+    try:
+        yield
+    finally:
+        worker.cancel()
+        try:
+            await worker
+        except asyncio.CancelledError:
+            pass
 
 
 app = FastAPI(title="Digital Sovereignty", lifespan=lifespan)
 cache = redis.Redis(host="redis", socket_connect_timeout=2, socket_timeout=2)
 
 
-@app.get("/health")
-def health(response: Response):
+def postgres_ready():
     try:
         with psycopg.connect(host="postgres", dbname="sovereignty", user="postgres",
                              connect_timeout=2) as db:
-            database_ok = db.execute("SELECT 1").fetchone() == (1,)
+            return db.execute("SELECT 1").fetchone() == (1,)
     except psycopg.Error:
-        database_ok = False
+        return False
+
+
+def redis_ready():
     try:
-        redis_ok = cache.ping()
+        return cache.ping()
     except redis.RedisError:
-        redis_ok = False
+        return False
+
+
+@app.get("/health")
+def health(response: Response):
+    database_ok = postgres_ready()
+    redis_ok = redis_ready()
     if not (database_ok and redis_ok):
         response.status_code = 503
     return {"postgres": database_ok, "redis": redis_ok}
@@ -63,7 +98,7 @@ async def guard_error(request, exc):
 
 @app.middleware("http")
 async def local_only(request: Request, call_next):
-    if request.url.path.startswith("/guard/"):
+    if request.url.path.startswith(("/guard/", "/owner/")):
         if (request.headers.get("x-ds") != "dashboard" or
                 request.headers.get("origin", "http://127.0.0.1:8100") != "http://127.0.0.1:8100" or
                 request.headers.get("sec-fetch-site", "same-origin") != "same-origin"):
@@ -108,7 +143,13 @@ class Change(BaseModel):
 
 @app.post("/guard/change")
 def update(body: Change, request: Request):
-    guard.change(connection(request), body.kind, body.target, body.enabled)
+    call = connection(request)
+    call("status")
+    with database() as db:
+        activity.log(db, "admin", f"DNS {body.kind} change requested")
+    guard.change(call, body.kind, body.target, body.enabled)
+    with database() as db:
+        activity.log(db, "admin", f"DNS {body.kind} change verified")
     return {"verified": True}
 
 
@@ -146,7 +187,10 @@ def devices(request, action, body=None):
     connection(request)("status")
     try:
         with database() as db:
-            return inventory.inventory(db, action, body)
+            result = inventory.inventory(db, action, body)
+            if action != "list":
+                activity.log(db, "admin", f"Inventory · {action}", {"id": str(result["id"])})
+            return result
     except ValueError as exc:
         raise guard.Error(400, str(exc)) from None
     except inventory.Conflict as exc:
@@ -212,7 +256,9 @@ def update_boundary(body: BoundaryChange, request: Request):
         raise guard.Error(400, "Choose distinct schedule times or a positive daily limit.")
     try:
         with database() as db:
-            return boundaries.change(db, body)
+            result = boundaries.change(db, body)
+            activity.log(db, "admin", f"Simulated boundary · {body.profile} · {body.category} · {body.action}")
+            return result
     except boundaries.Conflict as exc:
         raise guard.Error(409, str(exc)) from None
 
@@ -225,10 +271,13 @@ def boundaries_script():
 @app.get("/guard/monitor")
 def monitor_dns(request: Request):
     call = connection(request)
-    call("status")
+    status = call("status")
     with database() as db:
         devices = inventory.inventory(db, "list")
-    return monitor.collect(call, devices)
+    sample = monitor.collect(call, devices)
+    with database() as db:
+        activity.network(db, sample, devices, status.get("protection_enabled"))
+    return sample
 
 
 @app.get("/monitor.js", include_in_schema=False)
@@ -238,7 +287,6 @@ def monitor_script():
 
 @app.get("/guard/vpn")
 def vpn_status(request: Request):
-    import tunnel
     connection(request)("status")
     return tunnel.status()
 
@@ -247,12 +295,102 @@ class Question(BaseModel):
     question: str = Field(min_length=1, max_length=400)
 
 
+def server_status(target="all"):
+    checks = {}
+    if target in ("all", "api"):
+        checks["api"] = "ready"
+    for name, probe in (("postgres", postgres_ready), ("redis", redis_ready)):
+        if target in ("all", name):
+            checks[name] = "ready" if probe() else "unavailable"
+    if target in ("all", "adviser", "inference"):
+        checks.update(gateway.adviser_health())
+    if target in ("all", "vpn_lab"):
+        checks["vpn_lab"] = tunnel.status()["state"]
+    return checks
+
+
+def sample_services(backlog):
+    readings = server_status()
+    backlog.append((datetime.now(timezone.utc), readings))
+    with database() as db:
+        for observed, sample in backlog:
+            incidents.record(db, sample, observed, RETENTION_DAYS)
+        activity.prune(db, RETENTION_DAYS)
+        delegation.prune(db, RETENTION_DAYS)
+        interval = db.execute("SELECT interval_seconds FROM service_monitor").fetchone()["interval_seconds"]
+    backlog.clear()
+    return interval
+
+
+async def monitor_services():
+    # Bound memory even during prolonged database outages.
+    backlog = deque(maxlen=960)
+    interval = 90
+    while True:
+        try:
+            interval = await asyncio.to_thread(sample_services, backlog)
+        except psycopg.Error:
+            logging.warning("Service history write failed. Retrying on the next check.")
+        await asyncio.sleep(interval)
+
+
+def service_history(start):
+    try:
+        with database() as db:
+            db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            return incidents.report(db, start)
+    except psycopg.Error:
+        raise guard.Error(503, "Service history unavailable. Check PostgreSQL.") from None
+
+
+def direct_answer(question, allowed=None):
+    target = gateway.diagnostic_target(question)
+    if target:
+        return gateway.diagnose(target, server_status, allowed)
+    period = gateway.history_period(question)
+    if period:
+        now = datetime.now(timezone.utc)
+        start = (now.replace(hour=0, minute=0, second=0, microsecond=0)
+                 if period == "today" else now - timedelta(hours=24))
+        return gateway.history_answer(lambda: service_history(start), incidents.summary, allowed)
+
+
+def require_ds_read(request: Request):
+    token = os.getenv("DS_READ_TOKEN", "")
+    supplied = request.headers.get("authorization", "")
+    if not re.fullmatch(r"[a-f0-9]{64}", token) or not secrets.compare_digest(
+            supplied.encode(), ("Bearer " + token).encode()):
+        raise guard.Error(401, "Valid DS read credential required.")
+
+
+@app.get("/ds/status")
+def ds_status(request: Request):
+    require_ds_read(request)
+    return server_status()
+
+
+@app.get("/ds/incidents")
+def ds_incidents(request: Request, days: int = Query(default=1, ge=1, le=RETENTION_DAYS)):
+    require_ds_read(request)
+    return service_history(datetime.now(timezone.utc) - timedelta(days=days))
+
+
+@app.post("/ds/ask")
+def ds_ask(body: Question, request: Request):
+    require_ds_read(request)
+    answer = direct_answer(body.question, gateway.DS_READS)
+    if answer:
+        return answer
+    return investigate(body.question, allowed=gateway.DS_READS)
+
+
 @app.post("/guard/ask")
 def ask(body: Question, request: Request):
-    import gateway
-    import tunnel
     call = connection(request)
     status = call("status")
+    answer = direct_answer(body.question)
+    if answer:
+        return answer
     try:
         command = actions.parse(body.question)
         if command:
@@ -261,7 +399,14 @@ def ask(body: Question, request: Request):
         raise guard.Error(400, str(exc)) from None
     except psycopg.Error:
         raise guard.Error(503, "Cannot load saved settings.") from None
-    proposal = gateway.plan(body.question.strip())
+    return investigate(body.question, call, status)
+
+
+def investigate(question, call=None, status=None, allowed=None):
+    question = question.strip()
+    if not question:
+        raise guard.Error(400, "Enter a question.")
+    proposal = gateway.plan(question)
     if proposal is None:
         raise guard.Error(503, "The adviser is unavailable. Check the adviser container.")
 
@@ -286,14 +431,19 @@ def ask(body: Question, request: Request):
         devices = saved("SELECT address, true AS name FROM devices")
         return gateway.traffic(monitor.collect(call, devices))
 
-    readers = {"devices": devices_summary, "boundaries": boundary_summary,
-               "dns": lambda: gateway.dns(call, status), "traffic": activity_summary,
-               "vpn": lambda: gateway.vpn(tunnel.status())}
+    readers = {
+        "server": lambda: gateway.server_summary(server_status()),
+        "devices": devices_summary,
+        "boundaries": boundary_summary,
+        "vpn": lambda: gateway.vpn(tunnel.status()),
+    }
+    if call is not None:
+        readers.update(dns=lambda: gateway.dns(call, status), traffic=activity_summary)
     try:
-        result = gateway.run(proposal, readers)
+        result = gateway.run(proposal, readers, allowed)
     except psycopg.Error:
         raise guard.Error(503, "Inventory or boundary database unavailable.") from None
-    return gateway.explain(proposal, result, body.question.strip())
+    return gateway.explain(proposal, result, question)
 
 
 @app.get("/adviser.js", include_in_schema=False)
@@ -301,8 +451,7 @@ def adviser_script():
     return FileResponse(Path(__file__).with_name("adviser.js"))
 
 
-def preview(command, request, call):
-    import gateway
+def prepare_command(command, call=None):
     with database() as db:
         db.execute("SET TRANSACTION READ ONLY")
         if command[0] == "schedule":
@@ -315,13 +464,22 @@ def preview(command, request, call):
         facts = actions.investigate(monitor.collect(call, []), row["address"])
         result = dict(answer=facts, decision="Read only", sources=["devices", "traffic"])
         return gateway.explain(gateway.plan("Any alerts?") or {}, result,
-                               "Explain these DNS counts. Avoid guessing the device, app or cause.")
+                               "Explain these DNS counts. Avoid guessing the device, app or cause."), None
+    if command[0] == "profile":
+        plan, answer = actions.profile_change(row, command[2])
     if command[0] == "rename":
         plan = dict(kind="rename", device={**row, "name": command[2]})
         answer = (f"Inventory only · {row['address']}\nCurrent name: {row['name']}\n"
                   f"Proposed name: {command[2]}\nThe device itself will keep its name.")
     return dict(answer=answer, decision="Approval required", provider="Local command",
-                sources=[source], token=pending.issue(str(credentials(request)), plan))
+                sources=[source]), plan
+
+
+def preview(command, request, call):
+    result, plan = prepare_command(command, call)
+    if plan:
+        result["token"] = pending.issue(str(credentials(request)), plan)
+    return result
 
 
 class Review(BaseModel):
@@ -338,8 +496,10 @@ def review(body: Review, request: Request):
         if body.decision == "cancel":
             return {"answer": "Cancelled. Nothing changed."}
         kind = plan.pop("kind")
-        if kind == "rename":
+        if kind in ("rename", "profile"):
             devices(request, "save", Device(**plan["device"]))
+            if kind == "profile":
+                return {"answer": "Inventory profile saved. Refresh Devices to view simulated permissions."}
             return {"answer": "Saved. Refresh Inventory to see the new name."}
         if kind == "schedule":
             update_boundary(BoundaryChange(action="save", **plan), request)
@@ -349,3 +509,181 @@ def review(body: Review, request: Request):
         raise guard.Error(400, str(exc)) from None
     except psycopg.Error:
         raise guard.Error(503, "Database unavailable. Refresh to verify changes.") from None
+
+
+@app.exception_handler(psycopg.Error)
+async def database_error(request, exc):
+    return JSONResponse({"detail":"Database unavailable. Check server health."}, status_code=503)
+
+
+@app.get("/server", include_in_schema=False)
+def console():
+    return FileResponse(Path(__file__).with_name("console.html"))
+
+
+@app.get("/server/{asset}", include_in_schema=False)
+def console_asset(asset: Literal["console.js","console.css"]):
+    return FileResponse(Path(__file__).with_name(asset))
+
+
+class Instruction(BaseModel):
+    model_config = {"extra":"forbid"}
+    id: UUID
+    instruction: str = Field(min_length=1, max_length=400)
+
+
+class Decision(BaseModel):
+    model_config = {"extra":"forbid"}
+    decision: Literal["approve","cancel"]
+
+
+class AlertDecision(BaseModel):
+    model_config = {"extra":"forbid"}
+    decision: Literal["acknowledge","resolve"]
+
+
+def prepare_request(text):
+    answer = direct_answer(text, gateway.DS_READS)
+    if answer:
+        return answer, None
+    topic = text.strip().casefold().rstrip("?.!")
+    interval = re.fullmatch(r"set service checks to (60|90|120) seconds", topic)
+    if interval:
+        seconds = int(interval[1])
+        with database() as db:
+            current = db.execute("SELECT interval_seconds,revision FROM service_monitor").fetchone()
+        if not current:
+            raise guard.Error(503, "Wait for the first service check.")
+        if seconds == current["interval_seconds"]:
+            raise guard.Error(409, "This interval is already active.")
+        plan = dict(kind="monitor", seconds=seconds, revision=current["revision"])
+        preview = (f"Change automatic service checks from every {current['interval_seconds']} seconds "
+                   f"to every {seconds} seconds, starting after the next check.")
+        return dict(decision="Approval required", answer=preview, sources=["server"]), plan
+    if topic in ("daily report", "activity report", "network status", "alerts", "any alerts"):
+        with database() as db:
+            db.execute("SET TRANSACTION READ ONLY")
+            if topic == "network status":
+                data = activity.latest_network(db)
+                if data:
+                    counts = data["details"]
+                    message = (f"15 minutes ending {data['happened']:%Y-%m-%d %H:%M %Z} · "
+                               f"{counts['queries']} DNS requests, {counts['blocked']} blocked. "
+                               f"Clients: {counts['clients']}." + (" Partial sample." if counts["partial"] else ""))
+                else:
+                    message = "No DNS sample recorded. Open Monitor in the network dashboard."
+            elif topic in ("alerts","any alerts"):
+                data = activity.alerts(db)
+                message = f"{len(data)} open alerts." + "".join("\n" + a["message"] for a in data)
+            else:
+                data = activity.report(db, datetime.now(timezone.utc).date())
+                message = data["summary"]
+        return dict(decision="Read only", sources=[topic], provider="Activity", answer=message, report=data), None
+    command = actions.parse(text)
+    if command:
+        if command[0] == "inspect":
+            return dict(decision="Denied", answer="Individual DNS investigations require the network dashboard."), None
+        return prepare_command(command)
+    return investigate(text, allowed=gateway.DS_READS), None
+
+
+def submit_instruction(body, actor):
+    try:
+        with database() as db:
+            return delegation.submit(db, actor, body.id, body.instruction,
+                                     lambda: prepare_request(body.instruction))
+    except ValueError as exc:
+        raise guard.Error(400, str(exc)) from None
+
+
+@app.post("/bridge/v1/requests")
+def bridge_submit(body: Instruction, request: Request):
+    delegation.authorize(request, "val")
+    return submit_instruction(body, "val")
+
+
+@app.get("/bridge/v1/requests/{identifier}")
+def bridge_receipt(identifier: UUID, request: Request):
+    delegation.authorize(request, "val")
+    with database() as db:
+        return delegation.receipt(delegation.lookup(db, identifier, "val"))
+
+
+@app.get("/bridge/v1/reports")
+def bridge_report(request: Request, day: date, offset: int = Query(0,ge=0,le=1000000)):
+    delegation.authorize(request, "val")
+    with database() as db:
+        if offset == 0:
+            activity.log(db, "admin", f"val · retrieved activity for {day}")
+        return activity.report(db, day, offset=offset)
+
+
+@app.post("/owner/requests")
+def owner_submit(body: Instruction, request: Request):
+    delegation.authorize(request, "owner")
+    return submit_instruction(body, "owner")
+
+
+def execute_plan(db, plan):
+    kind = plan["kind"]
+    if kind == "monitor" and plan["seconds"] in (60,90,120):
+        changed = db.execute("""UPDATE service_monitor SET interval_seconds=%s,revision=revision+1
+                                WHERE revision=%s RETURNING revision""",
+                             (plan["seconds"],plan["revision"])).fetchone()
+        if not changed:
+            raise guard.Error(409, "Monitoring settings changed. Request a new preview.")
+        return f"Service checks set to every {plan['seconds']} seconds."
+    if kind in ("profile", "rename"):
+        device = Device(**plan["device"])
+        if not device.id or not device.revision:
+            raise ValueError("Missing device revision.")
+        inventory.inventory(db, "save", device)
+        return "Inventory updated. Device permissions are simulated."
+    if kind == "schedule":
+        policy = BoundaryChange(action="save", **{k:v for k,v in plan.items() if k != "kind"})
+        boundaries.change(db, policy)
+        return "Simulated schedule saved."
+    raise ValueError("Unsupported action.")
+
+
+@app.post("/owner/review/{identifier}")
+def owner_review(identifier: UUID, body: Decision, request: Request):
+    delegation.authorize(request, "owner")
+    try:
+        with database() as db:
+            return delegation.decide(db, identifier, body.decision, execute_plan)
+    except (inventory.Conflict, boundaries.Conflict, ValueError) as exc:
+        raise guard.Error(409, str(exc)) from None
+
+
+@app.post("/owner/alerts/{kind}/{identifier}")
+def review_alert(kind: Literal["service","network"], identifier: int, body: AlertDecision, request: Request):
+    delegation.authorize(request, "owner")
+    with database() as db:
+        if not activity.review(db, kind, identifier, body.decision):
+            raise guard.Error(409, "Alert already changed. Refresh to see its status.")
+    return {"decision": body.decision}
+
+
+@app.get("/owner/report")
+def owner_report(request: Request, day: date, search: str = Query("",max_length=100),
+                 offset: int = Query(0,ge=0,le=1000000)):
+    delegation.authorize(request, "owner")
+    with database() as db:
+        return activity.report(db, day, search, offset)
+
+
+@app.get("/owner/overview")
+def owner_overview(request: Request):
+    delegation.authorize(request, "owner")
+    readings = server_status()
+    result = {"services":readings, "metrics":resources.snapshot(), "retention":RETENTION_DAYS,
+              "applications":[{"name":"Network protection","url":"/"}],
+              "bridge":bool(os.getenv("DS_VAL_TOKEN")), "history":None}
+    if readings["postgres"] == "ready":
+        with database() as db:
+            result["history"] = dict(alerts=activity.alerts(db), approvals=delegation.queue(db),
+                                     devices=inventory.inventory(db,"list"),
+                                     network=activity.latest_network(db),
+                                     monitor=db.execute("SELECT last_check,interval_seconds FROM service_monitor").fetchone())
+    return result

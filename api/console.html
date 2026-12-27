@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Server console · Digital Sovereignty</title>
+<link rel="stylesheet" href="/server/console.css">
+<script defer src="/server/console.js"></script>
+</head>
+<body>
+<header><div class="wrap line">
+  <div class="brand"><span class="mark">DS</span> Digital Sovereignty</div>
+  <div class="line"><a href="/">Network dashboard ↗</a><button id="logout" hidden>Lock</button></div>
+</div></header>
+<main class="wrap">
+<section id="login">
+  <small>Local administration</small>
+  <h1>Server console</h1>
+  <p>Run <b>Open Server.command</b> in Server Controls to copy the owner key. Paste it below to unlock this tab.</p>
+  <form id="signin"><label for="key">Owner key</label>
+    <div class="line"><input type="password" id="key" required autocomplete="off" placeholder="Paste owner key"><button class="primary">Unlock</button></div>
+  </form>
+</section>
+<p id="notice" role="status"></p>
+<div id="workspace" hidden>
+  <nav aria-label="Console">
+    <button data-page="overview" aria-current="page">Overview</button>
+    <button data-page="activity">Activity</button>
+    <button data-page="approvals">Approvals <span id="badge"></span></button>
+    <button data-page="apps">Applications</button>
+    <button id="refresh">Refresh ↻</button>
+  </nav>
+  <div id="overview">
+    <div class="hero"><small id="stamp"></small><h1 id="headline"></h1><p id="health"></p></div>
+    <div id="metrics"></div>
+    <div class="columns">
+      <div>
+        <section><h2>Service health</h2><div id="services"></div><p id="sampling"></p></section>
+        <section><div class="line"><h2>Network</h2><a href="/">Open Monitor ↗</a></div>
+          <p id="network"></p><button id="sample">Collect DNS sample</button><p id="dnsNote" role="status"></p>
+          <details><summary id="inventory"></summary><div id="devices"></div></details>
+        </section>
+      </div>
+      <div>
+        <section><h2>Server adviser</h2>
+          <form id="ask"><label for="question">Ask a question or propose a change</label>
+            <div class="line"><input id="question" maxlength="400" required autocomplete="off" placeholder="What went down today?"><button class="primary">Send</button></div>
+          </form>
+          <div class="chips"><button>Server health</button><button>Daily report</button><button>Network status</button></div>
+          <div id="answer" role="status"></div>
+          <details><summary>Supported changes</summary><p>Rename Kitchen TV to Den<br>Set profile for Kitchen TV to Guest<br>Block gaming after 9 PM for Trusted</p>
+          <p>Use saved device names. Each change requires approval. Profiles and schedules are simulated.</p></details>
+        </section>
+        <section><h2>Open alerts</h2><div id="alerts"></div></section>
+      </div>
+    </div>
+  </div>
+  <div id="activity" hidden>
+    <h1>Activity</h1>
+    <section>
+      <form id="filters"><label>Day in UTC<input id="day" type="date" required></label><label>Search events<input id="search" type="search" maxlength="100" placeholder="Service, device or action"></label><button class="primary">Search</button></form>
+      <p id="summary"></p><div id="events"></div>
+      <div class="line"><button id="prev">Previous</button><button id="next">Next</button></div>
+    </section>
+  </div>
+  <div id="approvals" hidden><h1>Approvals</h1><p>Review each proposal before it expires. Only the owner can approve changes.</p><div id="queue"></div></div>
+  <div id="apps" hidden><h1>Applications</h1><section id="catalog"></section><section><h2>Configuration</h2><div id="config"></div></section></div>
+</div>
+</main>
+</body></html>

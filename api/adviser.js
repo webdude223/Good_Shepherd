@@ -43,7 +43,7 @@
       }
       if(data.decision==='Denied')entry.className='denied';
       trace.textContent=[data.provider,'Gateway · '+data.decision,
-        data.sources.map(s=>({dns:'AdGuard',vpn:'VPN lab',devices:'Inventory',traffic:'Monitor',boundaries:'Boundaries'})[s]).join(', '),
+        data.sources.map(s=>({server:'Server',incidents:'Service history',dns:'AdGuard',vpn:'VPN lab',devices:'Inventory',traffic:'Monitor',boundaries:'Boundaries'})[s]).join(', '),
         new Date().toLocaleTimeString()].filter(Boolean).join('  /  ');
     }catch(error){
       if(token!==generation)return;
