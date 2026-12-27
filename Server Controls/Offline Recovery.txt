@@ -1,0 +1,72 @@
+DIGITAL SOVEREIGNTY   /   WI-FI RECOVERY ON THIS MAC
+
+No internet, ChatGPT or Docker needed for recovery.
+
+TEST MAC DNS.COMMAND  /  TEMPORARY SESSION
+Press Return in the trial window, or run Restore Internet.command.
+Wait for “Temporary session gone.” If the launcher freezes, close its
+Terminal window. Restart the Mac if necessary to end the session.
+This test does not change saved Wi-Fi settings. The steps below only
+apply to the older Test Wi-Fi DNS.command trial.
+
+1. During the test, press Return without typing KEEP, or wait two minutes
+   with the Mac awake. The timer starts when the trial changes Wi-Fi DNS.
+2. Double-click Restore Internet.command in this folder. Use your Mac
+   password if prompted. Terminal hides the characters as you type.
+   Look for “Original Wi-Fi DNS verified.” Try a new website.
+3. If that fails, use the manual steps below. Do not quit Docker first.
+
+MANUAL RECOVERY
+Open Apple menu > System Settings > Network > Wi-Fi > Details > DNS.
+Before editing, go up one folder to Personal Server. In Finder press
+Command + Shift + period to reveal hidden files. Open .wifi-dns-before
+with TextEdit. It contains the original entries, one per line.
+
+• Empty means automatic. Remove the project's 127.0.0.1 or ::1 with the minus
+  button. Leave the automatically supplied gray entries alone.
+• For a list of addresses, remove 127.0.0.1 or ::1 and add the saved addresses
+  with the plus button in the same order.
+• If there is no backup, use your own record of the prior settings.
+  Only remove 127.0.0.1 or ::1 if you know the trial added it.
+Click OK and Apply if shown. Disconnect and reconnect Wi-Fi if necessary.
+Run Restore Internet.command again to verify and clear an existing backup.
+
+BEFORE A TRIAL
+Use a home Wi-Fi connection with the service named Wi-Fi. Save a photo of
+your DNS settings. Keep this folder in place. Finish Start.command first.
+Test Wi-Fi DNS.command restarts this project's AdGuard, checks local DNS,
+then asks for admin access. It only targets this Mac's Wi-Fi service.
+The setting can follow you to other Wi-Fi networks. Avoid switching networks,
+sleeping, restarting or force-quitting during the test. A crash or power loss
+can interrupt the timer. Manual recovery works after a reboot.
+
+KEEP disables timed recovery. After KEEP, use Stop.command before quitting
+Docker, rebooting or rebuilding. It restores DNS and stops this project's
+containers. Restore Internet.command leaves the server running. Normal
+Start.command never reconnects Wi-Fi to AdGuard automatically.
+
+ONE-DOMAIN TEST ONLY
+If a power loss interrupts Test One Domain.command, only example.org and
+its subdomains could still use the test resolver. In Finder press
+Command + Shift + G and enter /etc/resolver. Open example.org in TextEdit.
+Only if the contents match these three lines exactly, move that file to
+Trash using Finder and authenticate if prompted. Leave all other files alone.
+
+# Digital Sovereignty single-domain test
+nameserver 127.0.0.1
+port 1053
+
+TIMED AD TEST
+Press Return in its Terminal window to end early. Wait for “Temporary
+ad rules removed.” If power loss interrupted the test, open /etc/resolver
+using Finder’s Command + Shift + G. Only remove files whose entire
+contents match these three lines, leaving every other file untouched.
+
+# Digital Sovereignty timed ad trial
+nameserver 127.0.0.1
+port 1053
+
+Test HTML Load.command uses the same temporary session as Test Mac DNS.
+Press Return or run Restore Internet.command. Both temporary DNS routes
+end with the session. If necessary close the trial window and restart
+your Mac. There are no permanent AdGuard rules to remove for this trial.

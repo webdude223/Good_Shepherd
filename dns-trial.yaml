@@ -1,0 +1,6 @@
+# Only the explicit Wi-Fi trial adds the standard DNS port.
+services:
+  adguard:
+    ports:
+      - "${TRIAL_BIND:-127.0.0.1}:53:53/udp"
+      - "${TRIAL_BIND:-127.0.0.1}:53:53/tcp"

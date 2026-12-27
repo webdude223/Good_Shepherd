@@ -1,0 +1,107 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Digital Sovereignty · DNS</title><link rel="stylesheet" href="/dashboard.css"><script defer src="/dashboard.js"></script><script defer src="/devices.js"></script><script defer src="/boundaries.js"></script><script defer src="/monitor.js"></script><script defer src="/adviser.js"></script></head>
+<body><main>
+<header><svg width="32" height="36" viewBox="0 0 32 36" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M16 2 30 8V17Q30 26 16 34Q2 26 2 17V8Z M9 12 16 9 23 12V18L16 22V28 M9 12V18L16 22 M16 9V16"/></svg>Digital Sovereignty<small>LOCAL</small><a href="http://127.0.0.1:3080/" target="_blank" rel="noreferrer">AdGuard ↗</a></header>
+<nav><button id="dnsTab" aria-pressed="true">DNS overview</button><button id="devicesTab" aria-pressed="false">Devices</button><button id="bTab" aria-pressed="false">Boundaries</button><button id="monitorTab" aria-pressed="false">Monitor</button><button id="vpnTab" aria-pressed="false">VPN</button><button id="askTab" aria-haspopup="dialog">✦ Ask adviser</button></nav>
+<dialog id="adviser" aria-labelledby="adviserTitle">
+<div class="line"><h2 id="adviserTitle">Network adviser</h2><button id="closeAdviser" aria-label="Close adviser">×</button></div>
+<small>Local · Changes require your approval</small>
+<p>Ask about the server. Your question stays local. The gateway checks access first. Local AI explains approved summaries. Check the readings below each answer.</p>
+<div id="questions">
+<button>Block social media from 10 PM to 7 AM for Trusted</button>
+<button data-template="Rename DEVICE to NEW NAME">Rename a device</button>
+<button data-template="Investigate DEVICE">Investigate DNS</button>
+<button>What needs attention?</button><button>Is the VPN working?</button><button>Which protections are enabled?</button><button>Any alerts?</button><button>How many devices are saved?</button><button>Which rules are enforced?</button>
+</div>
+<div id="conversation" role="log" aria-live="polite"></div>
+<form id="askForm"><input id="question" placeholder="Ask about your network…" aria-label="Network question" maxlength="400" required autocomplete="off" spellcheck="false"><button id="sendQuestion">Ask</button></form>
+<div class="line"><small>Answers clear when you close this window.</small><button id="clearAnswers">Clear</button></div>
+</dialog>
+<div class="line"><h1 id="heading">DNS overview</h1><button id="refresh">↻ Refresh</button></div>
+<p id="notice" role="status">Connecting to AdGuard…</p>
+<section id="login" hidden><h2>Connect AdGuard Home</h2><p>Use your local AdGuard login. Credentials stay in this tab’s memory until you reload.</p>
+<form id="signin"><input name="user" autocomplete="username" aria-label="AdGuard username" placeholder="Username" required><input name="pass" type="password" autocomplete="current-password" aria-label="AdGuard password" placeholder="Password" required><button>Connect</button></form></section>
+<div id="vpn" hidden>
+<section class="hero">
+<div class="line"><h2 id="tunnelState">Checking tunnel…</h2><small>WIREGUARD · LOCAL TEST</small></div>
+<p id="tunnelDetail"></p>
+<div class="line"><div>Test client<small>10.77.0.2</small></div><b id="tunnelPath">⇄</b><div>Test gateway<small>10.77.0.1</small></div></div>
+</section>
+<div class="grid"><section><h2>Round trip</h2><strong id="latency">—</strong><small>Latest matching reply</small></section>
+<section><h2>Successful probes</h2><strong id="replies">—</strong><small>Since the test client started</small></section></div>
+<section><h2>What’s connected?</h2><p>Only two Docker containers exchange test messages. Your browser, phone, and router still use their usual connections.</p><small>This test checks the tunnel itself. Internet routing, DNS forwarding and remote access are outside this test.</small></section>
+</div>
+<div id="monitor" hidden>
+<section class="hero">
+<div class="line"><div class="switch"><button id="actual" aria-pressed="true">Live DNS</button><button id="example" aria-pressed="false">Simulation</button></div><small id="fresh"></small></div>
+<p id="coverage"></p>
+<div id="numbers"></div>
+<canvas id="trend" height="125" aria-label="DNS queries and blocks per minute"></canvas>
+<div class="line"><small>15 minutes ago</small><small class="on">● Queries　<span>● Blocked</span></small><small>Now</small></div>
+</section>
+<section><div class="line"><h2>Alerts</h2><button id="restore" hidden>Show dismissed</button></div>
+<div id="alerts"></div>
+<details><summary>What triggers an alert?</summary><p>An address missing from inventory, a Safe Browsing block, 10 or more blocked requests in 15 minutes, or 60 or more requests in the latest minute. These are review prompts. A shared router or Docker address can represent several devices.</p><small>Alerts update while this tab is open. Dismissing one hides it until the condition clears, you change modes or you reload.</small></details>
+</section>
+<section><h2>DNS clients</h2><p>Names match saved IP addresses. Last seen means the latest logged request.</p><div id="sources"></div></section>
+<small>Only DNS requests logged by AdGuard appear here. This view does not measure bandwidth or screen time. Digital Sovereignty stores no extra copy of the query log.</small>
+</div>
+<div id="boundaries" hidden>
+<section class="hero">
+<div class="line"><h2>Profile rules</h2><small>PREVIEW ONLY</small></div>
+<p>Choose a profile and category to create or edit one rule. Saved rules stay on this server and do not change network access.</p>
+<div class="pair"><label>Device profile<select id="bProfile"><option>Trusted</option><option>Guest</option><option>IoT</option><option>Restricted</option></select></label>
+<label>Category<select id="bCategory"><option>Social media</option><option>Adult content</option><option>Gambling</option><option>Gaming</option><option>Streaming</option></select></label></div>
+</section>
+<div class="grid">
+<section><div class="line"><h2>Set a boundary</h2><small id="draft"></small></div>
+<label>Restriction<select id="mode"><option value="scheduled">Block during a schedule</option><option value="always">Block all day</option><option value="budget">Daily time limit</option></select></label>
+<div id="week"></div>
+<div class="pair" id="times"><label>From<input id="fromTime" type="time"></label><label>Until<input id="toTime" type="time"></label></div>
+<small id="overnight"></small>
+<label id="limitBox">Daily limit in minutes<input id="limit" type="number" min="0" max="1440"></label>
+<label>Wait before editing or removing<select id="delay"><option value="0">No cooldown</option><option value="1">1 minute · test</option><option value="15">15 minutes</option><option value="60">1 hour</option><option value="1440">24 hours</option></select></label>
+<p id="lock"></p>
+<div class="line"><button id="commit">Save rule</button><button id="unlock" hidden>Request change</button><button id="erase" hidden>Remove</button></div>
+</section>
+<section class="hero"><h2>Try a scenario</h2><p>Test the draft above using local time and simulated usage. No browsing activity is collected here.</p>
+<div class="pair"><label>Day<select id="testDay"></select></label><label>Time<input id="testTime" type="time"></label></div>
+<label>Minutes used today<input type="number" id="used" min="0" max="1440" value="0"></label>
+<div id="result" role="status"><strong id="decision"></strong><p id="reason"></p></div>
+<button id="now">Use current time</button></section></div>
+<section><h2>Saved boundaries</h2><div id="policies"></div></section>
+<section><h2>Accountability log</h2><small>Last 20 rule changes and cooldown requests. No partner notifications.</small><div id="historyRows"></div></section>
+</div>
+<div id="inventory" hidden>
+<section class="hero">
+<div class="line"><div class="switch"><button id="saved" aria-pressed="true">Inventory</button><button id="demo" aria-pressed="false">Simulation</button></div><button id="addDevice">+ Add device</button></div>
+<p id="scope"></p>
+<div id="totals"></div>
+</section>
+<section><div class="line"><h2>Device directory</h2><input type="search" id="search" placeholder="Search name, IP or profile" aria-label="Search devices"></div>
+<div id="directory"></div></section>
+<small>Permissions are a preview. Your router and AdGuard settings stay unchanged. An IP address may change or be reassigned.</small>
+</div>
+<dialog id="editor" aria-labelledby="editTitle">
+<form id="deviceForm">
+<div class="line"><h2 id="editTitle">Add device</h2><button type="button" id="cancelEdit" aria-label="Close">×</button></div>
+<label>Device name<input name="deviceName" required maxlength="64" placeholder="Kitchen speaker"></label>
+<label>IP address<input name="ip" required maxlength="64" placeholder="192.168.1.25"></label>
+<label>Profile<select name="profile"><option>Trusted</option><option>Guest</option><option>IoT</option><option>Restricted</option></select></label>
+<small>Changing profiles resets the proposed permissions below.</small>
+<label><input type="checkbox" name="internet"> Internet access</label>
+<label><input type="checkbox" name="lan"> Access to other local devices</label>
+<small id="impact"></small><span id="issue" role="alert"></span>
+<div class="line"><button type="button" id="removeDevice">Remove</button><button id="submitDevice">Save device</button></div>
+</form></dialog>
+<div id="panel" hidden>
+<section class="hero"><div class="line"><h2 id="state"></h2><small id="updated"></small></div>
+<p>Only requests sent to this local resolver appear here.</p>
+<div id="metrics"></div><canvas id="chart" height="115" aria-label="DNS requests over the reporting period"></canvas>
+<div class="line"><small id="period"></small><small id="legend">● Requests　 <span>● Filtered</span></small></div></section>
+<div class="grid"><section><h2>Content filters</h2><div id="controls"></div></section>
+<section><h2>DNS blocklists</h2><div id="lists"></div></section></div>
+<section><h2>Domain rules</h2><p>Applies to the domain and its subdomains. Advanced rules stay in AdGuard.</p>
+<form id="rule"><input required name="host" maxlength="253" placeholder="example.org" aria-label="Domain"><select name="mode" aria-label="Rule"><option value="block">Block</option><option value="allow">Allow</option></select><button>Add rule</button></form><div id="entries"></div></section>
+<section><div class="line"><h2>Recent requests</h2><button id="reveal">Show last 25</button></div><div id="activity" hidden></div></section>
+</div></main></body></html>
