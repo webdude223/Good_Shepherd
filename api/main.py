@@ -798,6 +798,33 @@ def filter_status(request: Request):
         return protection.current(db,call)[1]
 
 
+class AddressLookup(BaseModel):
+    address: str = Field(min_length=3,max_length=250,repr=False)
+
+
+@app.post("/owner/filter/coordinates")
+def lookup_location(body: AddressLookup, request: Request):
+    from http.client import HTTPSConnection, HTTPException
+    from urllib.parse import urlencode
+    parental_client(request)
+    query=urlencode(dict(address=body.address,benchmark="Public_AR_Current",format="json"))
+    connection=HTTPSConnection("geocoding.geo.census.gov",timeout=7)
+    try:
+        connection.request("GET","/geocoder/locations/onelineaddress?"+query)
+        result=connection.getresponse()
+        if result.status!=200:
+            raise ValueError()
+        matches=json.loads(result.read(100000))["result"]["addressMatches"]
+        if len(matches)!=1:
+            raise guard.Error(400,"No unique match. Include street, city, state and ZIP or use your current location.")
+        match=matches[0]
+        return dict(address=match["matchedAddress"],lat=match["coordinates"]["y"],lon=match["coordinates"]["x"])
+    except (OSError,HTTPException,ValueError,KeyError,TypeError):
+        raise guard.Error(502,"Address lookup unavailable. Use your current location or try again.")
+    finally:
+        connection.close()
+
+
 @app.post("/owner/filter/settings")
 def save_filter(body: protection.Settings, request: Request):
     call = parental_client(request)

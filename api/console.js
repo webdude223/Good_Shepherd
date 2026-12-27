@@ -209,8 +209,8 @@ async function refresh() {
         await loadHousehold();
         loadStats(true);
       }
-      if (first && document.querySelector('[data-page="' + CSS.escape(location.hash.slice(1)) + '"]')) showPage(location.hash.slice(1));
-      else if (page === 'overview') {
+      if (first) window.history.replaceState(null,'',location.pathname+location.search);
+      if (page === 'overview') {
         checkFilter();
         if (!first) loadStats(true);
       }

@@ -72,6 +72,9 @@ function rotateVerse() {
 }
 
 const drawings = {
+  printer:'M8 11V3h16v8M8 22H3V11h26v11h-5M8 18h16v11H8zM12 23h8M23 15h1',
+  speaker:'M7 3h18v26H7zM18 9a2 2 0 1 1-4 0 2 2 0 1 1 4 0M21 20a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
+  tablet:'M5 3h22v26H5zM14 25h4',
   pc:'M3 4h26v18H3zM16 22v5m-7 1h14',
   phone:'M10 2h12q2 0 2 2v24q0 2-2 2H10q-2 0-2-2V4q0-2 2-2M14 26h4',
   tv:'M2 7h28v18H2zM9 25l-4 4m18-4 4 4M11 2l5 5 5-5',
@@ -138,8 +141,8 @@ const stories = {
     'After two confirmations, AdGuard switches the filter off. Good Shepherd then tries to notify your saved contacts. Delivery needs a working message service. Practice sends nothing.'],
   limits:['A break from distractions',()=>sampleScene('limits'),
     'Choose a group, then apply your choices to AdGuard. Devices using it will be refused those addresses. Scheduled hours are a preview.'],
-  devices:['Where requests come from',()=>sampleScene('devices'),
-    'For example, a TV checking for updates can cause a burst of address lookups. A spike is a reason to check, not proof of a problem.'],
+  devices:['Your main network',()=>sampleScene('devices'),
+    'Each line connects a device to the same home router. The dots show messages moving along those connections. This example uses six sample devices. Your own devices appear in the lists below.'],
   ai:['Ask about a problem',()=>sampleScene('ai'),
     'Try asking “Is everything working?” Your local assistant can summarize recent problems and explain what to check next.']
 };

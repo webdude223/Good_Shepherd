@@ -41,6 +41,11 @@ class Settings(BaseModel):
     start: int = Field(ge=0,le=1439)
     end: int = Field(ge=0,le=1439)
     people: list[Contact] = Field(max_length=12)
+    days: list[int] | None = Field(default=None,min_length=1,max_length=7)
+    location: str | None = Field(default=None,max_length=250)
+    lat: float | None = Field(default=None,ge=-90,le=90)
+    lon: float | None = Field(default=None,ge=-180,le=180)
+    password: str | None = Field(default=None,min_length=10,max_length=128,repr=False)
 
 
 class Safeguards(BaseModel):
@@ -59,6 +64,11 @@ def derive(password,salt):
     return hashlib.scrypt(password.encode(),salt=salt,n=2**17,r=8,p=1,maxmem=256*1024**2).hex()
 
 
+def password_hash(password):
+    salt=secrets.token_bytes(16)
+    return salt.hex()+":"+derive(password,salt)
+
+
 def initialize(db):
     db.execute("""CREATE TABLE IF NOT EXISTS protection (
         singleton BOOLEAN PRIMARY KEY CHECK(singleton), revision INT DEFAULT 1,
@@ -66,6 +76,8 @@ def initialize(db):
         challenge TEXT, stage INT, expiry TIMESTAMPTZ)""")
     db.execute("""ALTER TABLE protection ADD COLUMN IF NOT EXISTS options jsonb DEFAULT '{}',
                   ADD COLUMN IF NOT EXISTS partner_hash text,
+                  ADD COLUMN IF NOT EXISTS pending_hash text,
+                  ADD COLUMN IF NOT EXISTS preferences jsonb NOT NULL DEFAULT '{}',
                   ADD COLUMN IF NOT EXISTS domains jsonb NOT NULL DEFAULT '[]'""")
     db.execute("INSERT INTO protection(singleton) VALUES(TRUE) ON CONFLICT DO NOTHING")
     db.execute("""CREATE TABLE IF NOT EXISTS deliveries (
@@ -96,7 +108,8 @@ def current(db, call):
     weekday=(now.weekday()-int(start>end and now.hour*60+now.minute<end))%7
     allowed=not options.get("timed",True) or (
         weekday in options.get("days",range(7)) and within(start,end,now))
-    return row, dict(options=options,partner=bool(row["partner_hash"]),domains=row["domains"],enabled=enabled, protection=status.get("protection_enabled"),
+    preferences=row["preferences"] or {k:options[k] for k in ("days","location","lat","lon") if k in options}
+    return row, dict(preferences=preferences,password_ready=bool(row["pending_hash"]),options=options,partner=bool(row["partner_hash"]),domains=row["domains"],enabled=enabled, protection=status.get("protection_enabled"),
                      revision=row["revision"], start=row["start_min"], end=row["end_min"],
                      people=row["people"], zone=ZONE.key, channels=channels(),
                      waiting=db.execute("SELECT count(*) AS n FROM deliveries").fetchone()["n"],
@@ -117,6 +130,20 @@ def configure(db, call, body):
         values = [p[key].casefold() for p in people if p[key]]
         if len(values) != len(set(values)):
             raise guard.Error(400,"This contact is already listed.")
+    if any(x is not None for x in (body.days,body.location,body.password)) and state["enabled"]:
+        raise guard.Error(409,"Safeguards are locked while filtering is on.")
+    preferences=dict(state["preferences"])
+    if body.days is not None:
+        if not set(body.days).issubset(range(7)):
+            raise guard.Error(400,"Choose valid weekdays.")
+        preferences["days"]=sorted(set(body.days))
+    if body.location is not None:
+        if (body.lat is None)!=(body.lon is None):
+            raise guard.Error(400,"Choose a complete location.")
+        preferences.update(location=body.location.strip(),lat=body.lat,lon=body.lon)
+    if body.password:
+        db.execute("UPDATE protection SET pending_hash=%s",(password_hash(body.password),))
+    db.execute("UPDATE protection SET preferences=%s",(Jsonb(preferences),))
     db.execute("""UPDATE protection SET start_min=%s,end_min=%s,people=%s,
                   revision=revision+1,challenge=NULL""",(body.start,body.end,Jsonb(people)))
     activity.log(db,"admin","Updated adult filter settings")
@@ -151,10 +178,12 @@ def change(db, call, body):
             options=settings.model_dump()
             secret=None
             if settings.partner:
-                if len(body.password)<10:
-                    raise guard.Error(400,"Use at least 10 characters for the partner password.")
-                salt=secrets.token_bytes(16)
-                secret=salt.hex()+":"+derive(body.password,salt)
+                secret=row["pending_hash"]
+                if not secret and len(body.password)>=10:
+                    secret=password_hash(body.password)
+                if not secret:
+                    raise guard.Error(400,"Set a partner password on the dashboard first.")
+                db.execute("UPDATE protection SET pending_hash=NULL")
             db.execute("""UPDATE protection SET options=%s,start_min=%s,end_min=%s,partner_hash=%s""",
                        (Jsonb(options),settings.start,settings.end,secret))
         elif row["partner_hash"]:

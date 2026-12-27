@@ -194,6 +194,36 @@ class DatabaseTests(unittest.TestCase):
             self.assertEqual(reply["sources"],[page])
             self.assertEqual(reply["decision"],"Read only")
 
+    def test_saved_safeguards(self):
+        db=self.db
+        db.execute("INSERT INTO protection(singleton) VALUES(TRUE)")
+        flags={"enabled":False,"protection_enabled":True}
+        call=Mock(return_value=flags)
+        settings=main.protection.Settings(revision=1,start=600,end=1080,days=[2],
+            people=[],location="Sample cafe",lat=32,lon=-98,password="temporary example")
+        main.protection.configure(db,call,settings)
+        state=main.protection.current(db,call)[1]
+        self.assertTrue(state["password_ready"])
+        self.assertNotIn(settings.password,str(state))
+        self.assertNotIn("pending_hash",state)
+        self.assertEqual(state["preferences"]["days"],[2])
+        body=main.Toggle(revision=2,step=0,enabled=True)
+        body.challenge=main.protection.change(db,call,body)["challenge"]
+        body.step=1
+        body.safeguards=main.protection.Safeguards(timed=False,start=600,end=1080,
+            days=[2],notify=False,partner=True)
+        with patch.object(guard,"change"):
+            main.protection.change(db,call,body)
+        flags["enabled"]=True
+        state=main.protection.current(db,call)[1]
+        self.assertFalse(state["password_ready"])
+        self.assertTrue(state["partner"])
+        self.assertEqual(state["preferences"]["location"],"Sample cafe")
+        self.assertEqual(state["options"]["location"],"")
+        settings.revision=3
+        with self.assertRaises(guard.Error):
+            main.protection.configure(db,call,settings)
+
     def test_activation_safeguards(self):
         db=self.db
         db.execute("INSERT INTO protection(singleton) VALUES(TRUE)")

@@ -117,6 +117,7 @@ async function lab() {
 
 async function loadPage(name) {
   try {
+    if (name === 'apps') await loadHistory();
     if (name === 'vpn') await Promise.all([lab(),loadHistory()]);
     if (name === 'adult') await checkFilter();
     if (name === 'shepherd') await loadDevices();
@@ -179,7 +180,7 @@ async function checkFilter() {
       byId('start').value = clock(filter.start);
       byId('end').value = clock(filter.end);
     }
-    for (const input of byId('windowForm').elements) input.disabled = on;
+    for (const input of byId('windowForm').elements) if(!input.classList.contains('infoButton'))input.disabled = on;
     const people = filter.people;
     const missing = ['email','phone'].filter(key=>people.some(p=>p[key]) && !filter.channels[key]);
     const ready = people.length && !missing.length;
@@ -214,14 +215,14 @@ async function checkFilter() {
     }
   }
 }
-async function saveFilter(people,start=filter.start,end=filter.end) {
-  await filterAPI('/settings',{people,start,end,revision:filter.revision});
+async function saveFilter(people,start=filter.start,end=filter.end,extra={}) {
+  await filterAPI('/settings',{people,start,end,revision:filter.revision,...extra});
   await checkFilter();
 
 }
 byId('windowForm').onsubmit = event => {
   event.preventDefault();
-  saveFilter(filter.people,minutes('start'),minutes('end')).then(()=>saved('windowForm','Settings saved.')).catch(error=>saved('windowForm',error.message,true));
+  saveWindow().then(()=>saved('windowForm','Settings saved.')).catch(error=>saved('windowForm',error.message,true));
 };
 byId('add').onclick = () => { byId('person').hidden = false; byId('name').focus(); };
 byId('discard').onclick = () => { byId('person').reset(); byId('person').hidden = true; };

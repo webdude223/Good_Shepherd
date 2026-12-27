@@ -30,7 +30,7 @@
     <button data-page="adguard">AdGuard</button>
     <button data-page="vpn">VPN</button>
     <button data-page="adult">Adult filter</button>
-    <button data-page="assistant">AI settings</button>
+    <button data-page="assistant">AI Settings</button>
     <button data-page="boundaries">Internet Boundaries</button>
     <button data-page="shepherd">Connected devices</button>
     <button data-page="apps">Settings</button>
@@ -66,12 +66,12 @@
     <section class="line"><div><h2 id="mapTitle">Local VPN test</h2>
       <p id="mapNote">Both ends of this test are on this Mac. Your browser still uses your regular connection.</p></div>
       <button id="locate">Show my location</button></section>
-    <section><div class="line"><h2>How fast is my connection?</h2><button id="setPlan">Set my plan speed</button></div>
+    <section><div class="line"><h2>How fast is my connection?</h2></div>
     <div class="columns tests"><div><b>Internet from your provider</b><div id="internetRate"></div><button id="internetTest">Run speed test</button></div>
     <div><b>Local VPN tunnel</b><div id="tunnelRate"></div><button id="tunnelTest">Test VPN speed</button></div></div>
     <button data-story="speed">What do these speeds mean?</button><p id="comparison"></p><p role="status" id="testing"></p></section>
-    <section><div class="line"><h2>Internet speed over time</h2><button id="daily" disabled>Daily test</button></div>
-      <p id="dailyNote"></p><button id="sampleSpeeds">Show sample history</button><p id="sampleCaption" class="warn"></p><div id="historyPlot"></div><div class="line"><p id="historyNote"></p>
+    <section><div class="line"><h2>Internet speed over time</h2></div>
+      <button id="sampleSpeeds">Show sample history</button><p id="sampleCaption" class="warn"></p><div id="historyPlot"></div><div class="line"><p id="historyNote"></p>
       <label>Show <select id="range"><option value="1">24 hours</option><option value="7" selected>1 week</option><option value="30">1 month</option><option value="90">3 months</option><option value="180">6 months</option><option value="365">1 year</option><option value="0">All time</option></select></label></div></section>
     <section><div class="line"><h2>Connection dropouts</h2><button id="watch" disabled>Internet checks</button></div><p id="watchNote"></p><div id="dropouts"></div></section>
     <h2>Connection details</h2><div class="columns"><section><small>Test client</small><h2>10.77.0.2</h2></section><section><small>Test server</small><h2>10.77.0.1</h2></section></div>
@@ -81,10 +81,17 @@
     <section><div class="line"><h2 id="filterState">Checking AdGuard…</h2><button id="toggle" class="primary" disabled>Turn on</button></div>
     <p id="filterNote"></p><pre id="terminal"></pre></section>
     <div id="filterSettings" hidden>
-<section><h2>Goblet of Fire</h2><p>Add a site you want to avoid. These blocks stay in AdGuard until you remove them. You can only remove a site when the adult filter is off.</p>
+<section><div id="goblet"></div><h2>Goblet of Fire</h2><p>Add a site you want to avoid. These blocks stay in AdGuard until you remove them. You can only remove a site when the adult filter is off.</p>
 <form class="line" id="adultSite"><input id="adultDomain" required aria-label="Website to block" placeholder="example.org"><button class="primary">Add to blocklist</button></form><p id="adultSiteNote" role="status"></p><div id="domainRows"></div></section>
-<section><h2>Safeguards</h2><button id="reviewLocks" hidden>Preview setup</button><p id="currentLocks"></p><div id="savedLocation"></div></section>
-    <section><h2>Unlock window</h2><p id="zone"></p><form class="line" id="windowForm"><label>From<input type="time" id="start" required></label><label>Until<input type="time" id="end" required></label><button>Save window</button></form></section>
+<section><h2>Safeguards</h2><button id="reviewLocks" hidden>Review safeguards</button><p id="currentLocks"></p></section>
+    <section><h2>Time lock</h2><p id="zone"></p><form class="line" id="windowForm"><label>From<input type="time" id="start" required></label><label>Until<input type="time" id="end" required></label><label>Repeat<select id="repeat"><option value="daily">Every day</option><option value="weekly">Weekly on selected days</option></select></label><div id="weekdays"></div><button>Save window</button></form></section>
+    <section><h2>Location lock · mobile preview</h2><p>Your phone will need to be here to unlock. Location checks aren’t enforced yet. Set your network pin in Account settings to measure the distance.</p>
+<form id="placeForm"><label>Unlock address<input id="geoAddress" maxlength="250" placeholder="Street, city, state, ZIP"></label>
+<button type="button" id="geoPin">Use my current location</button><div id="geoMap"></div>
+<p id="distance"></p><button>Save location</button> <button type="button" id="clearLocation">Clear location</button><p role="status"></p></form></section>
+<section><h2>Partner password</h2><p id="passwordState"></p>
+<form id="passwordForm" autocomplete="off"><div class="line"><label>Partner password<input id="partnerNew" type="password" minlength="10" maxlength="128" autocomplete="new-password" required></label>
+<label>Repeat password<input id="partnerRepeat" type="password" required maxlength="128" autocomplete="new-password"></label></div><button type="button" id="revealNew">Show passwords</button> <button>Save password</button><p role="status"></p></form></section>
     <section><div class="line"><h2>Accountability <span id="count"></span></h2><button id="add">+ Add new person</button></div><p id="delivery"></p><div id="people"></div>
     <form id="person" hidden><label>Name (optional)<input id="name" maxlength="80"></label><label>Email<input id="email" type="email" maxlength="254"></label><label>Mobile number with country code<input id="phone" type="tel" placeholder="+15555550123"></label><label>Photo (optional)<input type="file" id="photo" accept="image/jpeg,image/png,image/webp"></label><button type="button" id="discard">Cancel</button> <button>Save person</button><p id="personNote"></p></form></section>
     </div><section><div class="line"><h2>Practice accountability</h2><button id="practice">Try a change</button></div><p>Simulation only. These contacts receive no messages. Your actual filter stays as it is.</p><div id="practicePeople"></div></section>
@@ -92,23 +99,15 @@
   <dialog id="locks"><h2>Turn on adult content filtering</h2>
 <p>Choose the safeguards you want. Once enabled, these choices stay locked until protection is turned off.</p>
 <form id="lockForm" autocomplete="off">
-<fieldset><legend><label><input type="checkbox" id="timed" role="switch"> Time lock</label></legend>
-<div><p>When can you turn the filter off?</p><div class="line"><label>From<input type="time" id="lockFrom" required></label><label>Until<input type="time" id="lockUntil" required></label><label>Repeat <select id="repeat"><option value="daily">Every day</option><option value="weekly">Weekly on selected days</option></select></label></div>
-<div id="weekdays"></div><small id="lockZone"></small></div></fieldset>
-<fieldset><legend><label><input type="checkbox" id="geo" role="switch"> Location lock · preview</label></legend>
-<div><p class="warn">Planning only. The mobile app is required to verify your phone’s location. This will not prevent unlocking elsewhere yet.</p>
-<label>Proposed unlock address<input id="geoAddress" maxlength="250"></label><button type="button" id="geoPin">Use my current location</button><div id="geoMap"></div></div></fieldset>
-<fieldset><legend><label><input type="checkbox" id="notifyPartners" role="switch"> Accountability</label></legend>
-<div><p id="recipientList"></p><button id="managePeople" type="button">Manage partners</button></div></fieldset>
-<fieldset><legend><label><input type="checkbox" id="hasPartner" role="switch"> Partner password</label></legend>
-<div><p>Have your partner enter a password now and keep it safe. They must enter it again to turn off protection. There is no password reset here.</p>
-<label>Partner password<input id="partnerNew" type="password" minlength="10" maxlength="128" autocomplete="new-password" required></label>
-<label>Repeat password<input id="partnerRepeat" type="password" required maxlength="128" autocomplete="new-password"></label><button type="button" id="revealNew">Show passwords</button></div></fieldset>
-<p role="status" id="lockNote"></p><div class="actions"><button type="button" id="cancelLocks">Cancel</button><button class="primary">Save all settings</button></div></form></dialog>
+<fieldset><legend><label><input type="checkbox" id="timed" role="switch"> Time lock</label></legend><div hidden></div></fieldset>
+<fieldset><legend><label><input type="checkbox" id="geo" role="switch"> Location lock · preview</label></legend><div hidden></div></fieldset>
+<fieldset><legend><label><input type="checkbox" id="notifyPartners" role="switch"> Accountability</label></legend><div hidden></div></fieldset>
+<fieldset><legend><label><input type="checkbox" id="hasPartner" role="switch"> Partner password</label></legend><div hidden></div></fieldset>
+<p role="status" id="lockNote"></p><div class="actions"><button type="button" id="cancelLocks">Cancel</button><button class="primary">Enable adult content filter</button></div></form></dialog>
 <dialog id="unlockPartner"><h2>Partner confirmation</h2><form method="dialog"><label>Have your partner enter their password<input type="password" id="partnerKey" required maxlength="128" autocomplete="off"></label>
 <button type="button" id="revealKey">Show password</button><div class="actions"><button value="cancel" formnovalidate>Cancel</button><button value="unlock" class="primary">Unlock</button></div></form></dialog>
 <dialog id="prompt"><h2 id="promptTitle"></h2><p id="promptText"></p><form method="dialog" class="line"><button value="no" autofocus>No</button><button value="yes" id="yes">Yes</button></form></dialog>
-  <div id="assistant" hidden><h1>AI settings</h1><div class="blip intro"><div><h2>What can AI Admin do?</h2><p>Your local assistant can check for problems and walk you through changes. You decide what gets saved.</p></div><button data-story="ai">See example</button></div>
+  <div id="assistant" hidden><h1>AI Settings</h1><div class="blip intro"><div><h2>What can AI Admin do?</h2><p>Your local assistant can check for problems and walk you through changes. You decide what gets saved.</p></div><button data-story="ai">See example</button></div>
     <div id="aiSummary" class="line"></div><div class="line sub"><button data-sub="chat">Chat</button><button data-sub="log">AI log</button><button data-sub="notifications">Notifications</button><button data-sub="approvals">Approvals <span id="badge"></span></button></div>
     <p id="subHelp" class="blip"></p><section id="chat"><div id="conversation"><div id="answer" role="log"></div>
       <div class="chips"><button>Is everything working?</button><button>What can you do?</button><button>Daily report</button><button>Any alerts?</button></div>
@@ -118,7 +117,7 @@
   </div>
   <div id="boundaries" hidden><div class="line"><h1>Internet Boundaries</h1><a href="/#boundaries">Social categories &amp; cooldowns ↗</a></div>
     <div class="blip intro"><div><h2>What are Internet Boundaries?</h2><p>Choose when distracting sites should take a break. Preview your choices below, then apply manual blocks to devices using AdGuard.</p></div><button data-story="limits">See example</button></div>
-    <section><div class="line"><h2>Daily website schedules</h2><div class="line" id="override"><button data-mode="block">Insta block all</button><button data-mode="allow">Insta allow all</button><button data-mode="normal">Follow schedule</button></div></div><p id="overrideInfo"></p><p>Preview automatic hours in your local time.</p>
+    <section><div class="line"><h2>Daily website schedules</h2><div id="override" role="group" aria-label="Website restrictions"><button data-mode="block">Insta block all</button><button data-mode="allow">Insta allow all</button><button data-mode="normal">Follow schedule</button></div></div><p id="overrideInfo"></p><p>Preview automatic hours in your local time.</p>
     <form id="site" class="line"><label>Website<input id="host" placeholder="example.org" required></label><label>Block from<input id="from" value="22:00" type="time" required></label><label>Until<input id="until" value="07:00" type="time" required></label><button>Save schedule</button></form><div id="sites"></div><p id="scheduleSync"></p><button id="syncTop" disabled>Sync with AdGuard</button></section>
     <section><h2>Common switches</h2><p>Choose which sites each switch covers. Save your choices here, then select Sync with AdGuard to update live blocking.</p><div id="common"></div><p id="liveBlocks"></p><button id="applyBlocks">Sync with AdGuard</button><p>Block all includes every saved website schedule and the sites included in each group. Allow all removes only Good Shepherd’s manual blocks. Following the schedule keeps selected groups blocked. Automatic time changes are still a preview.</p></section>
     <section><h2>Activity</h2><p>See recorded DNS blocks and administrative changes in your daily report.</p><button data-go="activity">View activity</button></section>
@@ -141,7 +140,7 @@
     </section>
   </div>
   <div id="apps" hidden><div class="line"><h1>Server settings</h1><button data-go="activity">Activity log</button></div><div class="blip intro"><div><h2>What can I change?</h2><p>Set your internet plan, choose how often checks run and review the technical details if something goes wrong.</p></div></div>
-    <section><h2>Internet plan</h2><form id="planForm"><label>Download speed in Mbps<input id="plan" type="number" min="1" max="100000" placeholder="Check your provider’s bill"></label><button class="primary">Save plan speed</button><p role="status" id="planNote"></p></form></section>
+    <section><h2>VPN</h2><p>Enter the download speed you pay for to compare it with your speed tests.</p><button id="daily" disabled>Daily test</button><p id="dailyNote"></p><form id="planForm"><label>Download speed in Mbps<input id="plan" type="number" min="1" max="100000" placeholder="Check your provider’s bill"></label><button class="primary">Save plan speed</button><p role="status" id="planNote"></p></form></section>
     <h2 id="headline"></h2><p id="health"></p><div id="metrics"></div><section><h2>Service health</h2><div id="services"></div><p id="sampling"></p></section><section id="catalog"></section><section><h2>Configuration</h2><div id="config"></div></section></div>
 </div>
 <div hidden id="profilePanel"><div class="line"><h1>Account settings</h1><button id="leaveAccount">← Back to dashboard</button></div>
@@ -157,8 +156,8 @@
 <label>Network address<input id="networkAddress" maxlength="250"></label><label>Network IP address (optional)<input id="networkIP" maxlength="64"></label>
 <button type="button" id="networkPin">Use this device’s location</button> <button type="button" id="clearPin">Clear pin</button><p id="pinNote"></p></section>
 <div class="saveRow"><button class="primary">Save account settings</button><p role="status" id="profileNote"></p></div></form></div>
-<dialog id="helpBox"><h2 id="helpHeading"></h2><p id="helpBody"></p><form method="dialog"><button>Close</button></form></dialog>
-<aside id="drawer" hidden aria-label="AI side chat"><div class="line"><h2>AI Admin</h2><div class="line"><button id="openAdmin" title="AI settings" aria-label="AI settings"></button><button id="closeChat" aria-label="Close chat" title="Close chat"></button></div></div><p id="contextLabel"></p><button id="explainPage">Explain this page</button><div id="chatSlot"></div></aside>
+<div id="helpBox" popover="manual" role="tooltip"></div>
+<aside id="drawer" hidden aria-label="AI side chat"><div class="line"><h2>AI Admin</h2><div class="line"><button id="openAdmin" title="AI Settings" aria-label="AI Settings"></button><button id="closeChat" aria-label="Close chat" title="Close chat"></button></div></div><p id="contextLabel"></p><button id="explainPage">Explain this page</button><div id="chatSlot"></div></aside>
 <div id="external" hidden><div class="line"><button id="backHome" class="primary">← Back to Good Shepherd</button><b id="externalTitle"></b><button id="toolChat">Talk to AI</button></div><iframe id="toolFrame" title="Network tools" referrerpolicy="no-referrer"></iframe></div>
 <dialog id="meter"><div class="line"><h2 id="meterTitle">Speed test</h2><form method="dialog"><button>Close</button></form></div><div id="dial"></div><p id="meterStatus" role="status"></p><div id="meterResults"></div></dialog>
 <dialog id="story" aria-labelledby="storyTitle"><h2 id="storyTitle"></h2><div id="scene"></div><form method="dialog" class="line"><button>Close</button></form></dialog>

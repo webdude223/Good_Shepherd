@@ -37,7 +37,7 @@ function dirty(id) {
   byId(id).dataset.dirty='true';
   saved(id,'Unsaved changes. Save to keep them.',true);
 }
-for (const id of ['profileForm','planForm','site','windowForm','person','adultSite','lockForm']) {
+for (const id of ['profileForm','planForm','site','windowForm','person','adultSite','placeForm','passwordForm']) {
   const form=byId(id);
   let status=form.querySelector('[role=status]') || form.querySelector('#personNote');
   if (!status) {status=element('p','');form.append(status);}
@@ -223,67 +223,142 @@ async function drawPinMap(canvas,[lon,lat]){
     ctx.beginPath();ctx.arc(240,80,radius,0,2*Math.PI);ctx.fillStyle=color;ctx.fill();
   }
 }
-byId('geoAddress').oninput=()=>{geoPointDraft=null;place('geoMap',byId('geoAddress').value,null);};
-byId('geoPin').onclick=()=>pinHere(point=>{
+function readPreferences(){
+  return filter.preferences || filter.options || {};
+}
+async function saveWindow(){
+  const days=byId('repeat').value==='daily'?[0,1,2,3,4,5,6]:[...byId('weekdays').querySelectorAll(':checked')].map(b=>+b.value);
+  if(!days.length) throw Error('Select at least one day.');
+  await saveFilter(filter.people,minutes('start'),minutes('end'),{days});
+}
+byId('passwordForm').onsubmit=async e=>{
+  e.preventDefault();
+  const password=byId('partnerNew').value;
+  if(password!==byId('partnerRepeat').value)return saved('passwordForm','The passwords do not match.',true);
+  try{
+    await saveFilter(filter.people,filter.start,filter.end,{password});
+    resetPasswords();
+    saved('passwordForm','Partner password saved.');
+  } catch(error){saved('passwordForm',error.message,true);}
+};
+function milesFromNetwork(point){
+  const home=household?.profile;
+  if (!point || home?.lat==null || home.lon==null) return null;
+  const rad=Math.PI/180;
+  const a=Math.sin((point[1]-home.lat)*rad/2)**2+Math.cos(home.lat*rad)*Math.cos(point[1]*rad)*Math.sin((point[0]-home.lon)*rad/2)**2;
+  return 7917.6*Math.asin(Math.sqrt(Math.min(1,a)));
+}
+function distanceLabel(point){
+  const miles=milesFromNetwork(point);
+  return miles==null?'Distance unknown. Set your network pin and confirm the unlock location.':miles.toFixed(1)+' miles from the network in a straight line.';
+}
+function showPlace(address,point){
   geoPointDraft=point;
-  byId('geoAddress').value=point[1].toFixed(5)+', '+point[0].toFixed(5);
-  place('geoMap',byId('geoAddress').value,point);dirty('lockForm');
-},()=>set('geoMap','Location unavailable. Enter an address instead.'));
+  byId('geoAddress').value=address||'';
+  place('geoMap',address,point);
+  set('distance',address?distanceLabel(point):'');
+  byId('distance').className=milesFromNetwork(point)>20?'warn':'';
+}
+byId('geoAddress').oninput=()=>{geoPointDraft=null;set('geoMap','');set('distance','');};
+byId('geoPin').onclick=()=>pinHere(point=>{
+  showPlace(point[1].toFixed(5)+', '+point[0].toFixed(5),point);dirty('placeForm');
+},()=>saved('placeForm','Location unavailable. Enter an address instead.',true));
+byId('clearLocation').onclick=()=>{showPlace('',null);dirty('placeForm');};
+byId('placeForm').onsubmit=async e=>{
+  e.preventDefault();
+  const form=e.currentTarget;
+  const revision=filter.revision;
+  let address=byId('geoAddress').value.trim();
+  let point=geoPointDraft;
+  form.inert=true;
+  try {
+    if(address && !point){
+      if(!await promptChoice('Check this address?','Send only the proposed unlock address to the US Census Bureau to find its coordinates? Your network pin stays here. You can also use your current location without a lookup.',false,'Check address'))return;
+      const match=await filterAPI('/coordinates',{address});
+      point=[match.lon,match.lat];
+      address=match.address;
+      showPlace(address,point);
+    }
+    if(address){
+      const far=milesFromNetwork(point)>20;
+      if(!await promptChoice(far?'That’s more than 20 miles away':'Save this location?',address+' · '+distanceLabel(point)+(far?' That’s a long trip to unlock. Are you sure?':''),false,'Save location'))return;
+    }
+    if(revision!==filter.revision)throw Error('Settings changed. Review and save again.');
+    await saveFilter(filter.people,filter.start,filter.end,{location:address,lon:point?.[0],lat:point?.[1]});
+    saved('placeForm',address?'Location saved for preview.':'Location cleared.');
+  } catch(error){saved('placeForm',error.message,true);}
+  finally {form.inert=false;}
+};
+function renderPreferences(){
+  const o=readPreferences(), on=filter.enabled;
+  if(on||!byId('windowForm').dataset.dirty){
+    byId('repeat').value=o.days?.length<7?'weekly':'daily';
+    for (const b of byId('weekdays').querySelectorAll('input')) b.checked=o.days?o.days.includes(+b.value):+b.value===0;
+    showDayChoices();
+  }
+  if(on||!byId('placeForm').dataset.dirty) showPlace(o.location,o.lat!=null?[o.lon,o.lat]:null);
+  for(const field of byId('placeForm').elements)field.disabled=on;
+  byId('passwordForm').hidden=on;
+  if(on)resetPasswords();
+  set('passwordState',on?(filter.partner?'Partner password required to unlock.':'Password lock off for this activation.'):
+    (filter.password_ready?'Partner password set. Saving a replacement overwrites it.':'Have your partner set a password of at least 10 characters. They’ll need it to unlock. There is no reset while active.'));
+}
 byId('reviewLocks').onclick=()=>setupLocks(true);
+let activation;
 function setupLocks(preview=false) {
+  const o=readPreferences();
+  activation={preview,revision:filter.revision,options:o};
   const modal=byId('locks');
-  modal.querySelector('h2').textContent=preview?'Preview safeguards':'Turn on adult content filtering';
-  modal.querySelector('p').textContent=preview?'Practice only. Nothing here changes your active safeguards or sends messages. Use sample passwords only.':'Choose the safeguards you want. Once enabled, these choices stay locked until protection is turned off.';
+  modal.querySelector('h2').textContent=preview?'Active safeguards':'Turn on adult content filtering';
+  modal.querySelector('p').textContent=preview?'Your choices stay locked until protection is turned off.':'Choose which saved safeguards to use. Change their settings on the Adult Filter page before enabling.';
   modal.querySelector('.primary').hidden=preview;
-  byId('managePeople').hidden=preview;
-  set('cancelLocks',preview?'Close preview':'Cancel');
-  const o=filter.options||{};
-  resetPasswords();
-  byId('timed').checked=o.timed!==false;
-  byId('lockFrom').value=byId('start').value;
-  byId('lockUntil').value=byId('end').value;
-  byId('repeat').value=o.days?.length<7?'weekly':'daily';
-  for (const box of byId('weekdays').querySelectorAll('input')) box.checked=o.days?o.days.includes(+box.value):+box.value===0;
-  showDayChoices();
-  set('lockZone',filter.zone);
-  byId('geo').checked=!!o.location;
-  byId('geoAddress').value=o.location||'';
-  geoPointDraft=o.lat!=null?[o.lon,o.lat]:null;
-  place('geoMap',o.location,geoPointDraft);
-  byId('notifyPartners').checked=filter.people.length>0 && o.notify!==false;
-  set('recipientList',filter.people.length?'Changes in both directions notify '+filter.people.map(p=>p.name||p.email||p.phone).join(', ')+' by their configured email or text channels. See delivery availability before confirming.':'Add at least one trusted partner before choosing notifications.');
-  byId('hasPartner').checked=!!o.partner;
-  switches.forEach(expandLock);
-  saved('lockForm',preview?'Preview only. No changes will be saved.':'Review your choices before enabling protection.');
-  byId('locks').showModal();
+  set('cancelLocks',preview?'Close':'Cancel');
+  const contacts=filter.people.map(p=>p.name||p.email||p.phone).join(', ');
+  const summaries={
+    timed:clock(filter.start)+' – '+clock(filter.end)+' '+daySummary(o)+' · '+filter.zone,
+    geo:o.location?o.location+' · '+distanceLabel(o.lat!=null?[o.lon,o.lat]:null)+' Mobile verification is pending.':'',
+    notifyPartners:contacts?'Notify on and off · '+contacts:'',
+    hasPartner:(preview?filter.partner:filter.password_ready)?'Partner password has been set.':''
+  };
+  const active=filter.options||{};
+  const defaults={timed:active.timed!==false,geo:preview?!!active.location:false,notifyPartners:active.notify!==false,hasPartner:preview?filter.partner:filter.password_ready};
+  for(const box of switches){
+    const area=box.closest('fieldset').querySelector('div');
+    area.textContent=summaries[box.id];
+    box.disabled=preview;
+    box.checked=!!(summaries[box.id]&&defaults[box.id]);
+    expandLock(box);
+    box.onchange=()=>{
+      const unavailable=box.checked&&!summaries[box.id];
+      if(unavailable){
+        box.checked=false;
+        box.animate([0,-7,7,-5,5,0].map(x=>({transform:'translateX('+x+'px)'})),{duration:320});
+      }
+      set('lockNote',unavailable?'Set up '+box.closest('label').textContent.trim()+' on the Adult Filter dashboard first.':'');
+      expandLock(box);
+    };
+  }
+  set('lockNote',['placeForm','windowForm','person','passwordForm'].some(id=>byId(id).dataset.dirty)?'Only saved settings will be used. Cancel to save your edits.':'');
+  modal.showModal();
 }
 byId('cancelLocks').onclick=()=>byId('locks').close();
-byId('locks').onclose=resetPasswords;
-byId('managePeople').onclick=()=>{byId('locks').close();byId('add').scrollIntoView({block:'center'});};
 byId('lockForm').onsubmit=async e=>{
   e.preventDefault();
-  if (filter.enabled || byId('locks').querySelector('.primary').hidden) return;
-  const fail=message=>saved('lockForm',message,true);
-  const timed=byId('timed').checked;
-  const o={timed,start:timed?minutes('lockFrom'):filter.start,end:timed?minutes('lockUntil'):filter.end,
-    days:!timed||byId('repeat').value==='daily'?[0,1,2,3,4,5,6]:[...byId('weekdays').querySelectorAll(':checked')].map(b=>+b.value),
-    notify:byId('notifyPartners').checked,partner:byId('hasPartner').checked,
-    location:byId('geo').checked?byId('geoAddress').value.trim():''};
-  if(!o.days.length||o.start===o.end)return fail('Choose different times and at least one day.');
-  if(byId('geo').checked&&!o.location)return fail('Enter an address for the mobile preview.');
-  if(o.location && geoPointDraft) [o.lon,o.lat]=geoPointDraft;
-  if(o.notify&&!filter.people.length)return fail('Add a trusted partner first.');
-  if(o.partner&&byId('partnerNew').value!==byId('partnerRepeat').value)return fail('The two passwords do not match.');
-  const button=e.submitter;
-  button.disabled=true;
-  try {await switchFilter(o,o.partner?byId('partnerNew').value:'');} finally {button.disabled=false;}
+  if (!filter || filter.enabled || activation.preview) return;
+  if (filter.revision!==activation.revision)return set('lockNote','Settings changed. Close this window and review them again.');
+  const {days,location,lat,lon}=activation.options;
+  const options={timed:byId('timed').checked,start:filter.start,end:filter.end,days:days||[0,1,2,3,4,5,6],
+    notify:byId('notifyPartners').checked,partner:byId('hasPartner').checked};
+  if(byId('geo').checked)Object.assign(options,{location,lat,lon});
+  e.submitter.disabled=true;
+  try {await switchFilter(options);} finally {e.submitter.disabled=false;}
 };
 function showLocks(){
   byId('reviewLocks').hidden=!filter.enabled;
   const o=filter.options||{};
   set('currentLocks',filter.enabled?lockSummary({...o,timed:o.timed!==false,start:filter.start,end:filter.end,partner:filter.partner})+
     (o.notify!==false && filter.people.length?' Notifications selected.':' Notifications off.'):'Choose your safeguards when you turn on protection.');
-  place('savedLocation',o.location,o.lat!=null?[o.lon,o.lat]:null);
+  renderPreferences();
   set('domainRows','');
   for (const domain of filter.domains||[]) {
     const item=row('domainRows',domain,filter.enabled?'Removal locked':'Custom block');
@@ -329,16 +404,11 @@ function boundaryArt() {
   for (const calm of [false,true]) {
     art+=`<g transform="translate(${calm?508:168} 0)">`+panel(-163,4,326,325,calm?'#0f3535':'#2a2036')+
       caption(0,38,calm?'Boundary on':'Endless scroll',calm?mint:'#ffadad',20);
-    if (calm) {
-      art+='<circle cy="157" r="101" fill="#194a43"><animate attributeName="r" values="95;109;95" dur="5s" repeatCount="indefinite"/></circle>';
-      for (let i=-3;i<=3;i++) art+=`<path d="M0 303Q-80 231 0 189Q80 231 0 303" transform="rotate(${i*25} 0 303)" fill="${i%2?'#55bca2':'#85d6a4'}" stroke="#194a43" stroke-width="3"/>`;
-    }
-    art+='<path d="M-62 247 Q-50 159 0 167 Q50 159 62 247Z" fill="'+(calm?'#f9c479':'#a499f4')+'"/>'+
+    if (calm) { art+=peacefulScene()+'</g>';continue; }
+    art+='<path d="M-62 247 Q-50 159 0 167 Q50 159 62 247Z" fill="#a499f4"/>'+
       '<circle cy="128" r="48" fill="'+skin+'"/><path d="M-47 135Q-66 76-22 72Q28 42 51 95L47 125L27 98Q-7 118-17 101L-44 115Z" fill="#392332"/>'+
-      '<g transform="translate(0 134)">'+(calm?'<path d="M-27 0q10 12 20 0M7 0q10 12 20 0M-9 16q9 11 18 0" stroke="#392332" stroke-width="4" stroke-linecap="round"/>':eyes)+'</g>';
-    if (calm) {
-      art+='<path d="M-43 205L-85 248M43 205L85 248" stroke="#e7aa7c" stroke-linecap="round" stroke-width="18"/><path d="M-72 258Q0 276 72 258M-62 254Q0 234 62 254" stroke="#40527f" stroke-width="26" stroke-linecap="round"/>';
-    } else {
+      '<g transform="translate(0 134)">'+eyes+'</g>';
+    {
       art+=panel(-26,177,52,89,'#0b1524')+panel(-20,184,40,69,'#36475e')+
         '<g><animateTransform attributeName="transform" type="translate" values="0 8;0 -7;0 8" dur="1.4s" repeatCount="indefinite"/>'+
         panel(-16,195,32,16,mint)+panel(-16,218,32,23,'#f69990')+'</g>'+
@@ -353,28 +423,23 @@ function boundaryArt() {
 }
 
 const hints={
-  guide:'Open illustrated definitions for the terms used in Good Shepherd.',
   refresh:'Get the latest readings for this panel without reloading the browser or signing out.',
   logout:'End this session and clear the owner key from this tab. You will need it again to unlock.',
   pick:'Pick the cards that appear on Overview in this browser.',
-  talk:'Open a conversation alongside the current page. Your question includes its panel name.',
   sample:'Read the last 15 minutes of AdGuard activity. At most one sample is saved per minute.',
   requests:'Show or hide up to 25 recent address lookups reported by AdGuard.',
-  setPlan:'Enter your advertised download speed in server settings to compare with measured speeds.',
   locate:'Temporarily center the map on this device. This does not change your VPN or saved network pin.',
   internetTest:'Run an Apple network test on the Mac. The live gauge includes other traffic on the interface. The final result comes from the test.',
   tunnelTest:'Measure four transfers through the local WireGuard tunnel. This does not measure a remote VPN connection.',
   daily:'Run Apple’s internet test about once every 24 hours when the Mac and helper are running. This can use significant data.',
   watch:'During service checks the server tries Cloudflare, then Google if needed, to identify possible internet dropouts.',
   sampleSpeeds:'Switch between example readings and your saved test history. Your measurements are never overwritten.',
-  toggle:'Choose safeguards when turning on protection. Turning off requires the selected checks and two confirmations.',
   practice:'Run the activation animation using example contacts. No changes or messages are sent.',
   add:'Enter a trusted partner’s email, phone number or both. Existing contacts are locked while filtering is on.',
   applyBlocks:'Replace Good Shepherd’s website rules in AdGuard with the current selections. This affects devices using AdGuard. Automatic scheduling is a preview.',
   readAlerts:'See active alerts. Acknowledging marks them seen. Resolving marks them handled.',
   networkPin:'Store coordinates with your account for the VPN map. Use this while at the network location. Your IP alone does not provide a precise street location.',
   clearPin:'Remove saved coordinates on the next account save. Your written address is kept.',
-  geoPin:'Save this location as a proposed mobile unlock location. No location check is enforced yet.',
   explainPage:'Ask your assistant to explain the current panel.',
   devicePower:'Pause or resume recording new device activity and alerts. Existing records remain.',
   demoToggle:'Preview example devices and traffic without changing your router.',
@@ -386,26 +451,43 @@ function addHelp(button,copy) {
   const holder=element('span','','split');
   const info=element('button','','infoButton');
   info.type='button';
-  const name=button.textContent.trim();
+  const name=button.getAttribute('aria-label')||button.textContent.trim();
   info.setAttribute('aria-label','About '+name);
   info.append(vector('0 0 24 24','Information','<circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5m0-9v.5" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/>'));
+  const bubble=byId('helpBox');
+  info.setAttribute('aria-controls','helpBox');
   info.onclick=()=>{
-    set('helpHeading',button.textContent.trim()||name);set('helpBody',copy);
-    byId('helpBox').showModal();
+    const same=bubble.matches(':popover-open') && helpAnchor===info;
+    dismissHelp();
+    if(same)return;
+    helpAnchor=info;
+    bubble.textContent=copy;
+    bubble.showPopover();
+    const rect=info.getBoundingClientRect();
+    const left=Math.max(10,Math.min(innerWidth-bubble.offsetWidth-10,rect.right-bubble.offsetWidth));
+    const top=rect.bottom+9+bubble.offsetHeight<innerHeight ? rect.bottom+9 : Math.max(8,rect.top-bubble.offsetHeight-9);
+    bubble.style.left=left+'px';
+    bubble.style.top=top+'px';
+    info.setAttribute('aria-expanded','true');
   };
   button.before(holder);holder.append(button,info);
 }
+let helpAnchor;
+const helpBubble=byId('helpBox');
+helpBubble.addEventListener('beforetoggle',e=>{
+  if(e.newState==='closed')helpAnchor?.setAttribute('aria-expanded','false');
+});
+function dismissHelp(){if(helpBubble.matches(':popover-open'))helpBubble.hidePopover();}
+window.addEventListener('resize',dismissHelp);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')dismissHelp();});
+document.addEventListener('scroll',dismissHelp,true);
+document.addEventListener('click',e=>{if(!e.target.closest('.infoButton'))dismissHelp();});
 for (const [key,text] of Object.entries(hints)) addHelp(byId(key),text);
-for (const button of document.querySelectorAll('[data-mode]')) addHelp(button,{
-  block:'Include every scheduled site and all sites selected in groups. Sync with AdGuard to activate.',
-  allow:'Remove Good Shepherd’s manual website blocks after syncing. Adult filtering and independent rules stay in place.',
-  normal:'Restore individual switches. The time windows preview what would be blocked. Sync sends the selected group blocks only.'
-}[button.dataset.mode]);
+addHelp(byId('override'),'Block all covers scheduled sites and selected group sites. Allow all removes Good Shepherd’s manual blocks. Follow schedule restores your individual switches. Automatic hours are still a preview. Sync with AdGuard to update live blocks.');
 for (const [id,copy] of Object.entries({adultSite:'Add a block immediately. Removal is locked until protection is off.',
-  site:'Save the site and hours for previews. Insta block all includes these websites when synced.',
   planForm:'Compare the download speed on your bill to results shown under VPN.',
   profileForm:'Save your contact details, picture and network location on this server. This does not add you to any notification list.',
-  windowForm:'The time window is in your server’s time zone. Recurring days are chosen when activating the filter.'}))
+  windowForm:'The time window is in your server’s time zone. Weekly windows start on the days you choose.'}))
   addHelp(byId(id).querySelector('button:not([type=button])'),copy);
 
 const syncTop=byId('syncTop');
@@ -419,3 +501,56 @@ syncObserver.observe(byId('applyBlocks'),{attributes:true,attributeFilter:['disa
 syncObserver.observe(byId('liveBlocks'),{childList:true});
 byId('openAdmin').append(vector('0 0 32 32','Settings','<path d="M13 3h6l1 4 3 1 4-1 3 5-4 3v3l4 3-3 5-4-2-3 2-1 4h-6l-1-4-3-2-4 2-3-5 4-3v-3l-4-3 3-5 4 1 3-1Z" stroke="currentColor" stroke-width="2"/><circle cx="16" cy="16" r="5" stroke="currentColor" stroke-width="2"/>'));
 byId('closeChat').append(vector('0 0 32 32','Close','<circle cx="16" cy="16" r="13" stroke="currentColor" stroke-width="2"/><path d="M11 11l10 10M21 11L11 21" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>'));
+
+byId('goblet').append(vector('0 0 150 155','A blocked website drops into a flaming chalice',`
+<defs><linearGradient id="brass"><stop stop-color="#b56623"/><stop offset=".34" stop-color="#ffe9a4"/><stop offset=".65" stop-color="#f9a94a"/><stop offset="1" stop-color="#a75027"/></linearGradient>
+<linearGradient id="fire" x2="0" y2="1"><stop stop-color="#ff5059"/><stop offset="1" stop-color="#ffc554"/></linearGradient></defs>
+<ellipse cx="75" cy="145" rx="49" ry="6" fill="#07131d"/>
+<path d="M44 79Q10 65 25 91Q35 106 57 102M106 79Q140 65 125 91Q115 106 93 102" stroke="url(#brass)" stroke-width="6"/>
+<path d="M47 87Q28 72 49 45Q47 60 60 63Q80 45 68 24Q97 40 91 64Q105 57 105 48Q122 78 98 89Z" fill="url(#fire)"><animateTransform attributeName="transform" type="translate" values="0 0;0 -4;0 0" dur=".8s" repeatCount="indefinite"/></path>
+<g><animateTransform attributeName="transform" type="translate" values="65 19;75 30;75 98;75 98" dur="3s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;.12;.55;.64;1" dur="3s" repeatCount="indefinite"/>
+<g transform="rotate(-12)"><rect x="-23" y="-16" width="46" height="34" rx="5" fill="#e1f9fc"/><path d="M-22 -8H22" stroke="#638295" stroke-width="2"/><path d="M-6 0L6 12M6 0L-6 12" stroke="#d03c50" stroke-width="4"/></g></g>
+<path d="M57 85Q66 78 66 60L77 73L88 54L95 85" fill="#fff39c"/>
+<path d="M38 80H112Q108 111 80 115V130L101 140V145H49V140L70 130V115Q42 110 38 80" fill="url(#brass)"/><path d="M38 82H112M52 141H98" stroke="#ffefaf" stroke-width="5" stroke-linecap="round"/><path d="M75 89l7 8-7 9-7-9Z" fill="#0a796c"/>`));
+
+function networkArt(){
+  let spokes='',nodes='';
+  const devices=[[100,79,'pc','Computer'],[320,56,'phone','Phone'],[540,79,'tv','Smart TV'],[100,294,'printer','Printer'],[320,326,'tablet','Tablet'],[540,294,'speaker','Speaker']];
+  devices.forEach(([x,y,key,label],i)=>{
+    const d='M320 191L'+x+' '+y;
+    spokes+='<path d="'+d+'" stroke="#42787d" stroke-width="3"/><circle r="4" fill="#94f5ce"><animateMotion path="'+d+'" dur="2.5s" begin="-'+i*.31+'s" repeatCount="indefinite"/></circle>';
+    nodes+=nodeArt(x,y,key,label);
+  });
+  return vector('0 0 640 405','Six devices share one wireless router on the main network',
+    '<rect width="640" height="405" rx="22" fill="#0b1c28"/><circle cx="320" cy="191" r="116" stroke="#23424b" stroke-dasharray="3 7"/>'+spokes+nodes+
+    '<circle cx="320" cy="191" r="72" fill="#133c39" stroke="#52a88d"/>'+icon('router',320,176,66)+caption(320,228,'Home router'));
+}
+
+function peacefulScene(){
+  const mirrored=path=>'<g>'+path+'</g><g transform="scale(-1 1)">'+path+'</g>';
+  let petals='';
+  for(const angle of [-74,74,-52,52,-30,30,0])petals+='<path transform="rotate('+angle+' 0 290)" d="M0 290Q-50 242 0 181Q50 242 0 290" fill="url(#petal)" stroke="#a5e7c9" stroke-width="1.2"/>';
+  return `<defs>
+  <radialGradient id="aurora"><stop stop-color="#fce4a5"/><stop offset=".67" stop-color="#58bdac"/><stop offset="1" stop-color="#105054"/></radialGradient>
+  <linearGradient id="petal" x2="0" y2="1"><stop stop-color="#beefd6"/><stop offset=".57" stop-color="#5cb99c"/><stop offset="1" stop-color="#237279"/></linearGradient>
+  <linearGradient id="robe" x2=".8" y2=".8"><stop stop-color="#ffeba5"/><stop offset="1" stop-color="#ee8c45"/></linearGradient>
+  <linearGradient id="peach" x2=".2" y2="1"><stop stop-color="#ffdfaf"/><stop offset="1" stop-color="#eea177"/></linearGradient></defs>
+  <circle cy="173" r="117" fill="url(#aurora)"><animate attributeName="r" values="110;119;110" dur="6s" repeatCount="indefinite"/></circle>
+  <circle cy="173" r="104" stroke="#fff4c2" opacity=".55"/>
+  <ellipse cy="299" rx="110" ry="11" fill="#092d33"/>
+  ${mirrored('<path d="M116 104l3 9 9 3-9 3-3 9-3-9-9-3 9-3zM86 62l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="#ffedbd"/>')}
+  ${petals}
+  <g><animateTransform attributeName="transform" type="translate" values="0 1;0 -4;0 1" dur="6s" repeatCount="indefinite"/>
+  <path d="M-35 221Q-39 159 -13 158H13Q39 159 35 221Z" fill="url(#robe)"/>
+  <path d="M-11 145V163Q0 178 11 163V145" fill="#d58865"/>
+  <circle cy="120" r="43" fill="#32263c"/>
+  <path d="M-37 125Q-40 91 0 93Q40 91 37 125Q37 159 0 160Q-37 159-37 125" fill="url(#peach)"/>
+  <path d="M-40 132Q-53 91-27 89Q1 65 28 91Q48 94 39 133L29 112Q0 116-16 104Q-29 117-36 117Z" fill="#35253b"/>
+  ${mirrored('<circle cx="36" cy="133" r="6" fill="#f4b385"/><ellipse cx="24" cy="139" rx="7" ry="4" fill="#ef8d78"/><path d="M9 128q8 7 15 0" stroke="#41273b" stroke-width="3" stroke-linecap="round"/><path d="M11 121q7-3 13 0" stroke="#7b4c47" stroke-width="2" stroke-linecap="round"/>')}
+  <path d="M-6 144q6 5 12 0" stroke="#964c46" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M-42 252Q-77 247-65 221Q-57 206-31 214L48 241Q54 264-42 252" fill="#293259"/>
+  <path d="M-54 247Q-36 228 37 213Q73 205 66 237Q59 259-54 247" fill="#45507e"/>
+  ${mirrored('<path d="M25 178Q40 207 58 211" stroke="#efa373" stroke-width="13" stroke-linecap="round"/><path d="M15 161Q32 155 44 189L26 199Z" fill="url(#robe)"/><path d="M54 212q15 5 21-4M62 207q-4-9-8-1" stroke="#ffd09a" stroke-width="6" stroke-linecap="round"/>')}
+  </g>${mirrored('<path d="M0 296Q26 255 103 251Q75 300 0 296" fill="url(#petal)" stroke="#a1e5c6"/>')}
+  <path d="M0 302Q-32 285 0 255Q32 285 0 302" fill="url(#petal)"/>`;
+}

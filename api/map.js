@@ -10,7 +10,7 @@ function drawRoute() {
   const point=position || (profile?.lat!=null && profile.lon!=null?[profile.lon,profile.lat]:null);
   set('mapMode',routeActive?'Test tunnel connected':'Test VPN off');
   set('mapTitle',position?'This device':profile?.address || 'Local VPN test');
-  set('mapNote','Both ends run on this Mac. The pins are separated for clarity. '+(point?'The map is centered on your chosen pin.':'This is a diagram. Set a network pin in Account settings for a local map.'));
+  set('mapNote','Both ends run on this Mac. The pins are separated for clarity. '+(point?'The map is centered on your chosen pin.':'World view with illustrative pins. Set a network pin in Account settings for a local map.'));
   const width = mapCanvas.clientWidth;
   const height = mapCanvas.clientHeight;
   if (!width || !coastlines) return;
@@ -19,12 +19,12 @@ function drawRoute() {
   mapCanvas.height = height * ratio;
   const ctx = mapCanvas.getContext('2d');
   ctx.scale(ratio,ratio);
-  const [longitude,latitude] = point || [0,0];
-  const scale = Math.min(width/32,height/22);
+  const [longitude,latitude] = point || [0,12];
+  const scale = point ? Math.min(width/65,height/46) : Math.min(width/360,height/170);
   const project = (x,y) => [width/2 + (x-longitude)*scale,
     height*0.51 + (latitude-y)*scale / Math.max(0.4,Math.cos(latitude*Math.PI/180))];
-  ctx.fillStyle = '#263642';
-  for (const ring of point?coastlines:[]) {
+  ctx.fillStyle = '#385365';
+  for (const ring of coastlines) {
     ctx.beginPath();
     for (const point of ring) ctx.lineTo(...project(...point));
     ctx.closePath();

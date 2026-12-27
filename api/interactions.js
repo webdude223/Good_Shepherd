@@ -295,8 +295,7 @@ function sampleScene(key) {
   if (key==='limits') return boundaryArt();
   if (key==='ai') return vector('0 0 600 180','Sample conversation',panel(221,13,363,55,'#235c52')+
     caption(403,47,'What does this page do?')+panel(15,86,450,78)+caption(240,118,'You’re looking at Internet Boundaries.')+caption(240,144,'Choose a site group to take a break.'));
-  if (key==='devices') return vector('0 0 600 180','Sample activity spike',caption(194,37,'Printer · example requests')+
-    '<polyline points="30,150 125,142 210,150 300,136 390,28 449,142 567,145" stroke="#ffc487" stroke-width="4"/>'+caption(488,34,'182 requests','#ffc487'));
+  if (key==='devices') return networkArt();
   return vector('0 0 600 210','Unlock requirements',panel(15,10,570,190)+
     caption(300,43,'Example unlock window')+panel(59,67,482,28,'#593140')+panel(260,67,180,28,'#20806b')+
     caption(260,122,'10 AM')+caption(440,122,'7 PM')+icon('lock',108,81,21,'#ffc487')+

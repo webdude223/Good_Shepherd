@@ -25,7 +25,6 @@ function openAccount() {
   viewAccount(true);
 }
 byId('editProfile').onclick = openAccount;
-byId('setPlan').onclick = () => { showPage('apps'); byId('plan').focus(); };
 byId('signOut').onclick = () => location.reload();
 byId('avatar').onclick = () => {
   const menu = byId('menu');
@@ -207,7 +206,7 @@ function renderSpeed(status) {
     byId(kind+'Test').disabled = !!status.busy || !status.worker || (kind === 'tunnel' && (status.worker !== 'running' || status.probe.state !== 'connected'));
   }
   const comparison = plan && internet?.down ? 'You measured ' + Math.round(100*internet.down/plan) + '% of your ' + plan + ' Mbps download plan. ' :
-    'Enter your plan speed in Settings to compare downloads. ';
+    '';
   set('comparison','Your internet result includes Wi-Fi and other traffic. '+comparison+'The VPN test moves data between two programs on this Mac. Internet speed through a remote VPN needs a remote server.');
   set('testing',status.busy ? 'Testing ' + status.busy + ' speed…' : '');
 }
