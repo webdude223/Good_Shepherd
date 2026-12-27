@@ -109,44 +109,38 @@ function traveler(path,mood,delay,duration=5) {
     <animateMotion path="${path}" dur="${duration}s" begin="${delay}s" repeatCount="indefinite"/>
     <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.06;.89;1" dur="${duration}s" begin="${delay}s" repeatCount="indefinite"/></g>`;
 }
-function flow(nodes) {
-  const line = 'M70 64H530';
-  return vector('0 0 600 150',nodes.map(n=>n[1]).join(' → '),wire(line)+
-    nodes.map(([name,label],i)=>nodeArt(70+i*460/(nodes.length-1),64,name,label)).join('')+
-    traveler(line,0,0,4));
-}
-function networkScene(vpn) {
+function networkScene() {
   const outbound='M66 152H638';
   const source='M66 54H125Q146 54 146 78V135Q146 152 165 152H225';
   const lower='M66 250H125Q146 250 146 226V169Q146 152 165 152H225';
   const drop='M420 152V271';
   let art = wire(source)+wire(lower)+wire(outbound);
-  if (vpn) art += '<rect x="65" y="127" width="355" height="50" rx="25" fill="#1f655e" opacity=".68" stroke="#77e5c1"/>'+icon('lock',320,98,34);
-  else art += wire(drop,'#ff8b8b')+nodeArt(420,271,'bin','Blocked','#ff8b8b');
+  art += wire(drop,'#ff8b8b')+nodeArt(420,271,'bin','Blocked','#ff8b8b');
   art += nodeArt(66,54,'phone','Phone')+nodeArt(66,152,'pc','Computer')+nodeArt(66,250,'tv','Smart TV')+
-    nodeArt(225,152,'router','Router')+nodeArt(420,152,'server',vpn?'VPN server':'AdGuard server').replace('y="212"','y="94"')+nodeArt(638,152,'web','Internet');
+    nodeArt(225,152,'router','Router')+nodeArt(420,152,'server','AdGuard server').replace('y="212"','y="94"')+nodeArt(638,152,'web','Internet');
   art += traveler(outbound,0,-1,6)+traveler('M638 152H66',0,-4,6);
-  if (!vpn) art += traveler(source+'H420V271',1,-2.5,6)+traveler(lower+'H420V271',2,-5,6);
-  else art += traveler(source+'H638',0,1.8,6)+traveler(lower+'H638',0,4,6);
-  return vector('0 0 710 350',vpn?'Traffic travels through an encrypted tunnel to a VPN server.':'The router sends address requests to AdGuard. Allowed requests continue. Blocked ones go to the bin.',art);
+  art += traveler(source+'H420V271',1,-2.5,6)+traveler(lower+'H420V271',2,-5,6);
+
+  return vector('0 0 710 350','The router sends address requests to AdGuard. Allowed requests continue. Blocked ones go to the bin.',art);
 }
 
 const stories = {
-  guard:['What is AdGuard?',()=>networkScene(false),
+  guard:['What is AdGuard?',()=>networkScene(),
     'Your computer asks for a website’s address. In this example the router sends that question to AdGuard. The green face goes on to look up the address and brings the answer back.',
     'The same page asks for an ad and a tracker. AdGuard recognizes the red and amber requests and stops them at the bin. It checks addresses, not everything inside a page.'],
-  vpn:['How does a VPN protect me?',()=>networkScene(true),
-    'Imagine sending a letter in a locked tube. People sharing your Wi-Fi can see the tube, but can’t read what is inside it.',
-    'The VPN server opens the tube and forwards your request. Only traffic routed through it gets that protection. The demo on this Mac leaves your regular internet connection unchanged.'],
-  adult:['Turning protection off',()=>flow([['clock','Time window'],['pin','Future location'],['lock','Confirm twice'],['mail','Notify']]),
+  vpn:['What can your internet provider see?',()=>vpnComparison(),
+    'The eye represents an observer between your router and the internet. Without a VPN, your provider can see destination IP addresses and may infer which sites you visit. HTTPS still protects page contents.',
+    'Here the router starts the VPN. The face disappears inside the encrypted tunnel and comes out at the VPN server. Your provider still sees that connection, when you use it and how much data travels through it.',
+    'Some providers share browsing information. A VPN shifts trust to its operator, which can see destinations. Websites can still recognize you when you sign in. This example assumes all traffic and DNS use the tunnel. The test on this Mac only connects two local programs.'],
+  adult:['Turning protection off',()=>sampleScene('adult'),
     'First, you must be inside the unlock window you chose. You can edit those hours only while the filter is off.',
     'Planned for mobile • A location lock would also require you to be in your chosen place. It is not active yet.',
     'After two confirmations, AdGuard switches the filter off. Good Shepherd then tries to notify your saved contacts. Delivery needs a working message service. Practice sends nothing.'],
-  limits:['A break from distractions',()=>flow([['play','Open a site'],['server','AdGuard'],['stop','Blocked']]),
+  limits:['A break from distractions',()=>sampleScene('limits'),
     'Choose a group, then apply your choices to AdGuard. Devices using it will be refused those addresses. Scheduled hours are a preview.'],
-  devices:['Where requests come from',()=>flow([['tv','Smart TV'],['router','Router'],['server','Activity log']]),
+  devices:['Where requests come from',()=>sampleScene('devices'),
     'For example, a TV checking for updates can cause a burst of address lookups. A spike is a reason to check, not proof of a problem.'],
-  ai:['Ask about a problem',()=>flow([['chat','Ask'],['server','Check'],['mail','Reply']]),
+  ai:['Ask about a problem',()=>sampleScene('ai'),
     'Try asking “Is everything working?” Your local assistant can summarize recent problems and explain what to check next.']
 };
 function openStory(title,graphic,paragraphs) {
@@ -154,7 +148,7 @@ function openStory(title,graphic,paragraphs) {
   const scene = byId('scene');
   scene.replaceChildren(graphic,...paragraphs.map(p=>element('p',p)));
   const svg = graphic.querySelector('svg');
-  if (svg?.querySelector('animate')) {
+  if (svg?.querySelector('animate,animateMotion,animateTransform')) {
     const pause = element('button','Pause animation');
     const update = paused=>{
       if (paused) svg.pauseAnimations(); else svg.unpauseAnimations();
@@ -177,19 +171,19 @@ for (const button of document.querySelectorAll('[data-story]')) {
 }
 
 const metaphors = [
-  ['web','Website name','book','Address book','pin','IP address','DNS stands for Domain Name System. Think of looking up a friend’s name to find their street address.'],
-  ['stop','Ad request','shield','Filter','bin','Discarded','Like a doorman turning away an uninvited guest while letting you in.'],
-  ['pin','Envelope','router','Postal route','pin','Your mailbox','An IP address tells the network where to deliver a reply.'],
-  ['lock','Your letter','lock','Locked tube','server','VPN server','Only the two ends can open the tube.'],
-  ['speed','Data','speed','Pipe width','pc','Download','A wider pipe can carry more water every second. Mbps means megabits per second.'],
-  ['clock','Send','web','Destination','clock','Reply','A stopwatch measures how long you wait for a reply, like hearing an echo.'],
-  ['tv','Smart TV','router','Home Wi-Fi','web','Internet','Everyday things can ask for updates just like your phone.'],
-  ['phone','Your phone','chat','Order','server','Kitchen','Like a restaurant kitchen, the server takes a request and prepares a response.'],
-  ['play','Practice','shield','Safe copy','pc','Preview','Like a flight simulator, the controls work without moving the real plane.'],
-  ['lights','On','lights','Attention','lights','Off','Like traffic lights, the color tells you what to do at a glance.']
+  'DNS stands for Domain Name System. Think of looking up a friend’s name to find their street address.',
+  'Like a doorman turning away an uninvited guest while letting you in.',
+  'An IP address tells the network where to deliver a reply.',
+  'Only the two ends can open the tube.',
+  'Each square represents five megabits. At 50 Mbps, five times as much data moves in one second as at 10 Mbps.',
+  'A stopwatch measures how long you wait for a reply, like hearing an echo.',
+  'Everyday things can ask for updates just like your phone.',
+  'One server can run several tools and answer requests from different devices.',
+  'Like a flight simulator, the controls work without moving the real plane.',
+  'Like traffic lights, the color tells you what to do at a glance.'
 ];
 Object.entries(guide).forEach(([term,detail],i)=>{
-  const [first,a,middle,b,last,c,analogy] = metaphors[i];
+  const analogy = metaphors[i];
   const panel = element('details','');
   const summary = element('summary','');
   const copy = element('span','');
@@ -199,11 +193,7 @@ Object.entries(guide).forEach(([term,detail],i)=>{
   panel.ontoggle = ()=>{
     if (!panel.open) { panel.querySelector('.illustration')?.remove(); return; }
     const art = element('div','','illustration');
-    const diagram = flow([[first,a],[middle,b],[last,c]]);
-    if (term === 'Status lights') {
-      diagram.querySelectorAll('g path').forEach((p,i)=>p.setAttribute('stroke',['#77e5c1','#ffca87','#ff8b8b'][i]));
-    }
-    diagram.querySelectorAll('animateMotion').forEach(m=>m.parentNode.remove());
+    const diagram = guidePicture(i);
     art.append(diagram,element('p',analogy));
     panel.append(art);
   };
@@ -224,22 +214,6 @@ Object.assign(drawings,{
   headset:'M3 22v-6a13 13 0 0 1 26 0v6m-26-5h6v9H3zM23 17h6v9h-6zM27 26l-4 4h-6',
   send:'M2 14L30 3 20 29l-6-10zM14 19L30 3'
 });
-function showSites(name,sites) {
-  const grid = element('div','','siteGrid');
-  for (const domain of sites) {
-    const [label,type] = servicesByDomain[domain] || [domain,'web'];
-    const tile = element('div','');
-    const mark = symbolFor(type);
-    const marks = {'TikTok':'♪','Facebook':'f','X':'X','Reddit':'r','Netflix':'N','Hulu':'h','Disney+':'D','Max':'M','Peacock':'P','Slack':'#'};
-    if (marks[label]) {
-      mark.replaceChildren(element('strong',marks[label]));
-    }
-    tile.append(mark,element('b',label),element('span',domain));
-    grid.append(tile);
-  }
-  openStory(name,grid,['These are the website addresses in this group. Apps may use other addresses too.']);
-}
-
 const grades = [
   [10,'Very slow','off','Basic browsing may feel sluggish.'],
   [25,'Slow','warn','Best for light use on one device.'],
@@ -319,7 +293,7 @@ async function loadHistory() {
   const days=Number(byId('range').value);
   const data=await api('connection-history?days='+days);
   if (request!==historyVersion) return;
-  speedChart(data.readings,days);
+  plotInternet(data,days);
   for (const key of ['daily','watch']) {
     const button=byId(key);
     button.disabled=false;

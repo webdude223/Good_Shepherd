@@ -148,6 +148,41 @@ class DatabaseTests(unittest.TestCase):
         with self.assertRaises(guard.Error):
             main.personal.save_switches(self.db, choice)
 
+    def test_group_selections(self):
+        db = self.db
+        db.execute("CREATE TEMP TABLE household (LIKE public.household INCLUDING ALL)")
+        db.execute("CREATE TEMP TABLE site_schedules (LIKE public.site_schedules INCLUDING ALL)")
+        db.execute("INSERT INTO household(singleton) VALUES(TRUE)")
+        choice = main.personal.Switches(revision=1,override="normal",groups=["Social media"],
+                                        selected={"Social media":["example.org"]})
+        with self.assertRaises(guard.Error):
+            main.personal.save_switches(db,choice)
+        choice.selected = {"Social media":["instagram.com"]}
+        main.personal.save_switches(db,choice)
+        from contextlib import nullcontext
+        with patch.object(main,"database",return_value=nullcontext(db)), \
+             patch.object(main,"parental_client"), patch.object(guard,"sync_blocks") as sync:
+            request = Mock(method="GET")
+            main.boundary_blocks(request)
+            self.assertEqual(sync.call_args.args[1],{"instagram.com"})
+            self.assertFalse(sync.call_args.args[2])
+            request.method = "POST"
+            with self.assertRaises(guard.Error):
+                main.boundary_blocks(request,1)
+            for mode in ("allow","block"):
+                db.execute("UPDATE household SET override=%s",(mode,))
+                main.boundary_blocks(request,2)
+                domains = sync.call_args.args[1]
+                self.assertNotIn("facebook.com",domains)
+                self.assertEqual("instagram.com" in domains,mode=="block")
+
+    def test_page_help(self):
+        for page in main.PAGE_HELP:
+            reply, change = main.prepare_request("Explain this page",page)
+            self.assertIsNone(change)
+            self.assertEqual(reply["sources"],[page])
+            self.assertEqual(reply["decision"],"Read only")
+
     def test_filter_lock(self):
         protection = main.protection
         self.db.execute("INSERT INTO protection(singleton) VALUES(TRUE)")

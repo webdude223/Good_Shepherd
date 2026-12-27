@@ -256,3 +256,64 @@ select {background:#152932;border:1px solid #365061;padding:8px;color:white;bord
 #scene:has(>button) + form {margin-top:-43px;pointer-events:none}
 #story form button {pointer-events:auto}
 @media(max-width:370px){#scene:has(>button) + form {margin-top:8px}}
+
+#prompt form.line {justify-content:center;gap:12px}
+#prompt form button {min-width:92px}
+#yes {color:#091d1c;background:var(--mint)}
+#adguard .intro strong {display:block;font-size:18px;line-height:1.35;margin-bottom:8px;color:#ebfaf7}
+#adguard.guardOff {--mint:#ff969d;--line:#66323f}
+.guardOff .intro,.guardOff .appLink,.guardOff .intro button,.guardOff #sample,.guardOff #requests {background:#371d29;color:#ffc5ca;border-color:#c45462}
+.guardOff section,.guardOff .totals>div {background:#201820}
+.guardOff #protection,.guardOff .totals>div b,.guardOff .totals>div .art {color:var(--mint)}
+.guardOff .rankings progress {accent-color:var(--mint)}
+#common button.slider {display:flex;flex:0 0 56px;min-width:56px;width:56px;justify-content:flex-start;align-items:center;height:30px;padding:4px}
+#common button.slider[aria-checked=true] {background:#139968}
+#common button.slider::after {flex:none}
+#common .slider[aria-checked=true]::after {transform:translateX(26px)}
+#story:has(.siteGrid) {width:min(870px,96%)}
+#story:has(.siteGrid) form {margin-top:-43px}
+#scene .siteGrid {grid-template-columns:repeat(2,minmax(0,1fr))}
+#scene .siteGrid>div {display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:12px}
+#scene .siteGrid>div+div {border-color:#397368}
+.siteChoice {display:flex;gap:9px;align-items:center;text-align:left;padding:9px}
+.siteChoice span {flex:1;font-size:14px;color:white;overflow-wrap:anywhere;min-width:0}
+.siteChoice small {display:block;text-transform:none;font:12px system-ui}
+.siteChoice>b {color:var(--mint)}
+.siteGrid .siteChoice .art {flex:none;width:30px;height:30px;padding:4px;border-radius:8px;text-align:center}
+.siteGrid .siteChoice .art strong {font-size:18px;line-height:22px}
+#external {position:fixed;inset:0;display:flex;flex-direction:column;background:#101b25;z-index:30}
+#external>.line {padding:12px 20px}
+#toolFrame {border:0;width:100%;flex:1;background:white}
+body.usingTool {overflow:hidden}
+#drawer {position:fixed;z-index:40;right:0;top:0;bottom:0;width:min(390px,100vw);overflow:auto;padding:18px;background:#0c1923;border-left:1px solid #345364;box-shadow:-8px 0 35px #0005}
+#drawer h2 {margin:0}
+#drawer #answer {height:clamp(160px,46dvh,600px)}
+#drawer #answer:empty {display:block;background:#101f2a;border-radius:12px;padding:18px}
+#drawer #answer:empty::before {content:'Ask about the page you’re on, or choose a question below.';color:var(--soft)}
+#drawer #openAdmin {margin-top:20px}
+#aiSummary {padding:15px 18px;background:#142732;border-radius:12px;color:var(--mint);margin-bottom:18px}
+#meter {width:min(510px,96%);background:#09131d}
+#meter h2 {margin:0}
+#meterStatus {color:var(--mint);text-align:center}
+#dial .waiting {animation:measuring 1.8s ease-in-out infinite}
+@keyframes measuring {0%,100%{stroke-dasharray:1 100}50%{stroke-dasharray:100 100}}
+@media(min-width:1040px) {
+ body.withChat {padding-right:390px}
+ .withChat #external {right:390px}
+ .withChat #widgets {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .withChat .totals {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:610px) {
+ #external>.line {padding:8px}
+ #externalTitle {display:none}
+ #scene .siteGrid>div {padding:6px}
+ .siteChoice {padding:7px;flex-wrap:wrap;gap:4px}
+ .siteChoice span {flex-basis:100%;order:3}
+ .siteChoice>b {margin-left:auto}
+ #story:has(.siteGrid) form {margin-top:6px}
+}
+@media(prefers-reduced-motion:reduce){#dial .waiting {animation:none}}
+.withChat #chat::before {content:"Your conversation is open in the sidebar.";color:var(--soft)}
+#chat:has(#conversation)::before {display:none}
+#story:has(.siteGrid) #scene>button {margin-right:110px}
+@media(max-width:610px) {#story:has(.siteGrid) #scene>button {margin-right:0}}

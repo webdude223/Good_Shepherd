@@ -36,7 +36,11 @@ async function subPage(name) {
     button.setAttribute('aria-pressed',button.dataset.sub === name);
     byId(button.dataset.sub).hidden = button.dataset.sub !== name;
   }
-  if (name === 'chat') byId('question').focus();
+  updateContext();
+  if (name === 'chat') {
+    if (!drawer.hidden) return;
+    byId('question').focus({preventScroll:true});
+  }
   if (name === 'log') {
     set('log','');
     try {
@@ -80,7 +84,7 @@ async function lab() {
   if (!worker) controls.append(element('p','Run Open Server.command to enable the lab controls.'));
   const verb = stopped ? 'start' : 'stop';
   action(controls,stopped ? 'Turn on test VPN' : 'Turn off test VPN',async()=>{
-    if (!confirm('Do you want to ' + verb + ' the WireGuard test client on this Mac?')) return;
+    if (!await promptChoice(stopped?'Start test VPN?':'Stop test VPN?', 'This only affects the local test on this Mac.')) return;
     await api('lab/' + verb,{});
     set('vpnControls','Waiting for the test client…');
     for (let i=0;i<15;i++) {
@@ -223,11 +227,12 @@ byId('person').onsubmit = async event => {
   } catch (error) { set('notice',error.message); }
 };
 
-function promptChoice(title,text,encourage=false) {
+function promptChoice(title,text,encourage=false,confirmText='Yes') {
   const dialog = byId('prompt');
   dialog.returnValue = 'no';
   set('promptTitle',title);
   set('promptText',text);
+  set('yes',confirmText);
   byId('yes').hidden = encourage;
   dialog.querySelector('[value=no]').textContent = encourage ? 'Close' : 'No';
   return new Promise(resolve=>{
@@ -241,7 +246,7 @@ byId('toggle').onclick = async () => {
   const names = filter.people.map(p=>p.name || p.email || p.phone).join(', ');
   const state = enabled ? 'on' : 'off';
   const unavailable = filter.people.some(p=>(p.email && !filter.channels.email) || (p.phone && !filter.channels.phone));
-  const message = (names ? 'Notify ' + names + ' that you are turning ' + state + ' your adult content filter? ' :
+  const message = (names ? 'After you confirm and the filter changes, Good Shepherd will queue a notification for your accountability partners that the filter is ' + state + '.\n\n' + names + '\n\n' :
     'No contacts are listed. Turn ' + state + ' your adult content filter? ') +
     (unavailable ? 'Some channels are unavailable. Messages will queue for up to 24 hours. ' : '') +
     (enabled ? 'AdGuard uses external domain checks.' : '');
@@ -255,7 +260,7 @@ byId('toggle').onclick = async () => {
         break;
       }
       challenge = reply.challenge;
-      if (!await promptChoice(step ? 'One more time — are you sure?' : 'Turn ' + state + ' filtering?',message)) {
+      if (!await promptChoice(step ? 'One more time — are you sure?' : 'Turn ' + state + ' filtering?',message,false,names && (enabled || step) ? 'Yes, confirm and notify' : 'Yes')) {
         if (!enabled) await promptChoice('Keep fighting the fight, soldier.',
           '“Be strong and of a good courage.” — Joshua 1:9, KJV\nYou chose to keep your guard up. One decision at a time.',true);
         break;

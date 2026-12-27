@@ -6,7 +6,7 @@
 <title>Good Shepherd by Digital Sovereignty</title>
 <link rel="stylesheet" href="/server/console.css">
 <script defer src="/server/console.js"></script>
-<script defer src="/server/map.js"></script><script defer src="/server/home.js"></script><script defer src="/server/family.js"></script><script defer src="/server/visuals.js"></script></head>
+<script defer src="/server/map.js"></script><script defer src="/server/home.js"></script><script defer src="/server/family.js"></script><script defer src="/server/visuals.js"></script><script defer src="/server/interactions.js"></script></head>
 <body>
 <header><div class="wrap line">
   <div class="brand"><span class="crook" aria-hidden="true"></span><div>Good Shepherd<span class="byline">by Digital Sovereignty</span></div></div>
@@ -35,13 +35,13 @@
     <button data-page="shepherd">Connected devices</button>
     <button data-page="apps">Settings</button>
   </nav>
-  <div class="line tools"><small id="stamp"></small><button id="guide">Terminology guide</button><button id="refresh" title="Check the latest readings on this page">Refresh ↻</button></div>
+  <div class="line tools"><small id="stamp"></small><button id="guide">Terminology guide</button><button id="refresh" title="Update readings on this page without reloading or signing out">Refresh page data</button></div>
   <div id="overview">
     <div class="line"><h1>Good Shepherd</h1><button id="pick">Choose widgets</button></div>
     <div id="choices" hidden></div>
     <div id="widgets">
       <section data-widget="AI Admin"><small>Digital intelligence</small><h2>How can I help?</h2><p id="aiState"></p><button class="primary" data-go="assistant">✦ Talk to AI</button></section>
-      <section data-widget="AdGuard"><div class="line wide"><small>AdGuard</small><a class="appLink" href="http://127.0.0.1:3080/" target="_blank" rel="noreferrer">Go to AdGuard app ↗</a></div><div id="homeStats" class="wide"></div><button id="chartDemo" hidden>Preview example chart</button><h2 id="dnsTitle">DNS protection</h2><p id="network"></p><button data-go="adguard">View activity →</button></section>
+      <section data-widget="AdGuard"><div class="line wide"><small>AdGuard</small><a class="appLink" href="http://127.0.0.1:3080/" target="_blank" rel="noreferrer">Go to AdGuard app</a></div><div id="homeStats" class="wide"></div><button id="chartDemo" hidden>Preview example chart</button><h2 id="dnsTitle">DNS protection</h2><p id="network"></p><button data-go="adguard">View activity →</button></section>
       <section data-widget="Connected devices"><small>Connected devices</small><h2 id="inventory"></h2><p>Review devices and unusual requests.</p><button data-go="shepherd">View devices →</button></section>
       <section data-widget="Adult filter"><small>Adult content filter</small><h2 id="adultTitle">Check filter status</h2><p>Manage your unlock window and accountability contacts.</p><button data-go="adult">Open filter →</button></section>
       <section data-widget="VPN"><small>VPN</small><h2>Local test only</h2><p id="vpnSummary"></p><button data-go="vpn">View connection →</button></section>
@@ -52,8 +52,8 @@
     <form id="aghForm" class="line"><input id="user" required autocomplete="username" placeholder="Username" aria-label="AdGuard username"><input id="pass" required type="password" placeholder="Password" aria-label="AdGuard password" autocomplete="current-password"><button>Connect</button></form>
   </section>
   <div id="adguard" hidden><div class="line powerRow"><h1>AdGuard</h1><button role="switch" aria-label="AdGuard protection" aria-checked="false" class="slider" id="guardPower" disabled></button><b id="guardLabel" aria-live="polite">Checking…</b></div>
-    <div class="blip intro"><div><h2>What is AdGuard?</h2><p>AdGuard checks the website addresses your devices ask for. It can stop ads, trackers and dangerous sites before they load.</p></div><button data-story="guard">See example</button></div>
-    <a class="appLink" href="http://127.0.0.1:3080/" target="_blank" rel="noreferrer">Go to AdGuard app ↗</a><section><h2 id="protection">DNS protection</h2><div id="dnsStats"></div><div class="line"><button id="sample">Collect DNS sample</button><a href="/">Manage rules &amp; blocklists ↗</a></div><p id="dnsNote"></p></section>
+    <div class="blip intro"><div><h2>What is AdGuard?</h2><p><strong>You open one page. That page can ask your browser to load dozens of ads and trackers.</strong>AdGuard checks the addresses your browser and apps look up. It stops those that match a blocking rule before they can load. That includes unsafe sites you type in yourself.</p></div><button data-story="guard">See example</button></div>
+    <a class="appLink" href="http://127.0.0.1:3080/" target="_blank" rel="noreferrer">Go to AdGuard app</a><section><h2 id="protection">DNS protection</h2><div id="dnsStats"></div><div class="line"><button id="sample">Collect DNS sample</button><a href="/">Advanced tools · Rules and blocklists</a></div><p id="dnsNote"></p></section>
     <section><div class="line"><h2>Recent DNS requests</h2><button id="requests">Show latest 25</button></div><div id="domains"></div></section>
   </div>
   <div id="vpn" hidden><h1>Virtual Private Network</h1>
@@ -63,15 +63,15 @@
       <div class="mapHeading"><small>WireGuard · Local test</small><h1 id="vpnState">Checking tunnel…</h1><span id="roundtrip"></span></div>
       <div id="vpnControls"></div>
     </section>
-    <section class="line"><div><h2 id="mapTitle">Route preview · Houston to Miami</h2>
-      <p id="mapNote">Example locations. Both test endpoints run on this Mac. Your browser uses its usual connection.</p></div>
+    <section class="line"><div><h2 id="mapTitle">Example only · Houston to Miami</h2>
+      <p id="mapNote">Both ends of this test are on this Mac. The cities illustrate a remote VPN. Your browser still uses your regular connection.</p></div>
       <button id="locate">Show my location</button></section>
     <section><div class="line"><h2>How fast is my connection?</h2><button id="setPlan">Set my plan speed</button></div>
     <div class="columns tests"><div><b>Internet from your provider</b><div id="internetRate"></div><button id="internetTest">Run speed test</button></div>
     <div><b>Local VPN tunnel</b><div id="tunnelRate"></div><button id="tunnelTest">Test VPN speed</button></div></div>
     <button data-story="speed">What do these speeds mean?</button><p id="comparison"></p><p role="status" id="testing"></p></section>
     <section><div class="line"><h2>Internet speed over time</h2><button id="daily" disabled>Daily test</button></div>
-      <p id="dailyNote"></p><div id="historyPlot"></div><div class="line"><p id="historyNote"></p>
+      <p id="dailyNote"></p><button id="sampleSpeeds">Show sample history</button><p id="sampleCaption" class="warn"></p><div id="historyPlot"></div><div class="line"><p id="historyNote"></p>
       <label>Show <select id="range"><option value="1">24 hours</option><option value="7" selected>1 week</option><option value="30">1 month</option><option value="90">3 months</option><option value="180">6 months</option><option value="365">1 year</option><option value="0">All time</option></select></label></div></section>
     <section><div class="line"><h2>Connection dropouts</h2><button id="watch" disabled>Internet checks</button></div><p id="watchNote"></p><div id="dropouts"></div></section>
     <h2>Connection details</h2><div class="columns"><section><small>Test client</small><h2>10.77.0.2</h2></section><section><small>Test server</small><h2>10.77.0.1</h2></section></div>
@@ -88,18 +88,18 @@
   </div>
   <dialog id="prompt"><h2 id="promptTitle"></h2><p id="promptText"></p><form method="dialog" class="line"><button value="no" autofocus>No</button><button value="yes" id="yes">Yes</button></form></dialog>
   <div id="assistant" hidden><h1>AI Admin</h1><div class="blip intro"><div><h2>What can AI Admin do?</h2><p>Your local assistant can check for problems and walk you through changes. You decide what gets saved.</p></div><button data-story="ai">See example</button></div>
-    <div class="line sub"><button data-sub="chat">Chat</button><button data-sub="log">AI log</button><button data-sub="notifications">Notifications</button><button data-sub="approvals">Approvals <span id="badge"></span></button></div>
-    <p id="subHelp" class="blip"></p><section id="chat"><div id="answer" role="log"></div>
+    <div id="aiSummary" class="line"></div><div class="line sub"><button data-sub="chat">Chat</button><button data-sub="log">AI log</button><button data-sub="notifications">Notifications</button><button data-sub="approvals">Approvals <span id="badge"></span></button></div>
+    <p id="subHelp" class="blip"></p><section id="chat"><div id="conversation"><div id="answer" role="log"></div>
       <div class="chips"><button>Is everything working?</button><button>What can you do?</button><button>Daily report</button><button>Any alerts?</button></div>
       <form id="ask" class="line"><input id="question" maxlength="400" required autocomplete="off" placeholder="Message your AI administrator…" aria-label="Message your AI administrator"><button class="primary">Send</button></form>
-    </section><section id="log" hidden></section><section id="notifications" hidden><h2>Open alerts</h2><div id="alerts"></div></section>
+    </div></section><section id="log" hidden></section><section id="notifications" hidden><h2>Open alerts</h2><div id="alerts"></div></section>
     <div id="approvals" hidden><p>Only you can approve changes. Review proposals within five minutes.</p><div id="queue"></div></div>
   </div>
   <div id="boundaries" hidden><div class="line"><h1>Internet Boundaries</h1><a href="/#boundaries">Social categories &amp; cooldowns ↗</a></div>
     <div class="blip intro"><div><h2>What are Internet Boundaries?</h2><p>Choose when distracting sites should take a break. Preview your choices below, then apply manual blocks to devices using AdGuard.</p></div><button data-story="limits">See example</button></div>
     <section><div class="line"><h2>Daily website schedules</h2><div class="line" id="override"><button data-mode="block">Insta block all</button><button data-mode="allow">Insta allow all</button><button data-mode="normal">Follow schedule</button></div></div><p id="overrideInfo"></p><p>Preview automatic hours in your local time.</p>
     <form id="site" class="line"><label>Website<input id="host" placeholder="example.org" required></label><label>Block from<input id="from" value="22:00" type="time" required></label><label>Until<input id="until" value="07:00" type="time" required></label><button>Save schedule</button></form><div id="sites"></div></section>
-    <section><h2>Common switches</h2><p>Open a group to see which sites it covers.</p><div id="common"></div><p id="liveBlocks"></p><button id="applyBlocks">Apply to AdGuard</button><p>Block all covers every listed site and group. Allow all removes only Good Shepherd’s manual blocks. Following the schedule keeps selected groups blocked. Automatic time changes are still a preview.</p></section>
+    <section><h2>Common switches</h2><p>Choose which sites each switch covers. Save your choices here, then select Apply to AdGuard to update live blocking.</p><div id="common"></div><p id="liveBlocks"></p><button id="applyBlocks">Apply to AdGuard</button><p>Block all includes every saved website schedule and the sites included in each group. Allow all removes only Good Shepherd’s manual blocks. Following the schedule keeps selected groups blocked. Automatic time changes are still a preview.</p></section>
     <section><h2>Activity</h2><p>See recorded DNS blocks and administrative changes in your daily report.</p><button data-go="activity">View activity</button></section>
   </div>
   <div id="shepherd" hidden><div class="line"><h1>Connected devices</h1><button id="devicePower">Monitor devices</button><a href="/#devices">Manage devices ↗</a></div>
@@ -126,6 +126,9 @@
     <label>Internet plan download speed in Mbps (optional)<input id="plan" type="number" min="1" max="100000" placeholder="Check your provider’s bill"></label><button class="primary">Save account settings</button></form></section>
     <h2 id="headline"></h2><p id="health"></p><div id="metrics"></div><section><h2>Service health</h2><div id="services"></div><p id="sampling"></p></section><section id="catalog"></section><section><h2>Configuration</h2><div id="config"></div></section></div>
 </div>
+<aside id="drawer" hidden aria-label="AI side chat"><div class="line"><h2>AI Admin</h2><button id="closeChat">Close</button></div><p id="contextLabel"></p><button id="explainPage">Explain this page</button><div id="chatSlot"></div><button id="openAdmin">Open AI Admin</button></aside>
+<div id="external" hidden><div class="line"><button id="backHome" class="primary">← Back to Good Shepherd</button><b id="externalTitle"></b><button id="toolChat">Talk to AI</button></div><iframe id="toolFrame" title="Network tools" referrerpolicy="no-referrer"></iframe></div>
+<dialog id="meter"><div class="line"><h2 id="meterTitle">Speed test</h2><form method="dialog"><button>Close</button></form></div><div id="dial"></div><p id="meterStatus" role="status"></p><div id="meterResults"></div></dialog>
 <dialog id="story" aria-labelledby="storyTitle"><h2 id="storyTitle"></h2><div id="scene"></div><form method="dialog" class="line"><button>Close</button></form></dialog>
 <dialog id="glossary"><div class="line"><h2>Terminology guide</h2><form method="dialog"><button>Close</button></form></div><div id="terms"></div></dialog>
     <dialog id="sequence"><h2>Adult content filter</h2><pre id="steps"></pre><form method="dialog"><button>Done</button></form></dialog></main>

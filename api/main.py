@@ -123,7 +123,11 @@ async def local_only(request: Request, call_next):
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     if request.url.path not in ("/docs", "/docs/oauth2-redirect", "/redoc"):
-        response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        ancestors = "'self'" if request.url.path == "/" else "'none'"
+        frames = "'self' http://127.0.0.1:3080" if request.url.path == "/server" else "'none'"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; "
+            f"frame-src {frames}; frame-ancestors {ancestors}")
     response.headers["Referrer-Policy"] = "no-referrer"
     return response
 
@@ -555,7 +559,7 @@ def console():
 
 
 @app.get("/server/{asset}", include_in_schema=False)
-def console_asset(asset: Literal["console.js","console.css","home.js","land.json","map.js","family.js","visuals.js"]):
+def console_asset(asset: Literal["console.js","console.css","home.js","land.json","map.js","family.js","visuals.js","interactions.js"]):
     return FileResponse(Path(__file__).with_name(asset))
 
 
@@ -563,6 +567,11 @@ class Instruction(BaseModel):
     model_config = {"extra":"forbid"}
     id: UUID
     instruction: str = Field(min_length=1, max_length=400)
+
+
+class DashboardInstruction(Instruction):
+    page: Literal["overview","adguard","vpn","adult","assistant","boundaries","shepherd","apps",
+                  "activity","log","approvals","notifications","advanced","adguardApp"] | None = None
 
 
 class Decision(BaseModel):
@@ -575,7 +584,31 @@ class AlertDecision(BaseModel):
     decision: Literal["acknowledge","resolve"]
 
 
-def prepare_request(text):
+PAGE_HELP = {
+    "overview":"Overview summarizes your network. Choose widgets changes what appears here. Refresh updates readings without signing you out.",
+    "adguard":"AdGuard checks address lookups. A website can ask your browser to fetch ads after it loads. Blocked by rules counts stopped lookups, including repeated attempts. The power switch affects devices that use AdGuard.",
+    "adguardApp":"This is AdGuard Home. Its controls change DNS filtering directly. Use Back to Good Shepherd to return.",
+    "advanced":"Advanced tools include custom rules, device profiles and detailed DNS monitoring. Use Back to Good Shepherd to return.",
+    "vpn":"This is a test between two programs on your Mac. Houston and Miami illustrate a route. Start and Stop only affect the test. Internet speed includes Wi-Fi. VPN speed measures local transfers. The example graph uses made-up readings.",
+    "adult":"Protection blocks known adult sites. Saved partners are notified after a confirmed change. The unlock window limits when you can turn it off. Practice sends nothing.",
+    "boundaries":"Move websites into Included, save, turn on the group and apply to AdGuard. Follow schedule restores the group switches. Automatic hours are a preview.",
+    "assistant":"Ask me about your network. I can propose changes, but you decide whether to approve them.",
+    "log":"The AI log shows previous answers and decisions.",
+    "approvals":"Review proposed changes here. Approve only the changes you want.",
+    "notifications":"Acknowledge an alert to mark it seen. Resolve it when the issue is fixed.",
+    "shepherd":"Here you can review saved devices and unusual lookup activity. Sample devices show simulated traffic.",
+    "apps":"Settings controls your profile, plan speed and how often services are checked.",
+    "activity":"Activity shows recorded events by date. Use Search to narrow the list."
+}
+
+
+def prepare_request(text, page=None):
+    topic = text.strip().casefold().rstrip("?.!")
+    if page in PAGE_HELP and (topic in ("help","what am i looking at","what is this","what does this mean",
+        "explain this","explain this page","how does this work","what page am i on","what can i do here")
+        or (page == "vpn" and any(word in topic for word in ("houston","miami","route preview","speed test")))):
+        return dict(decision="Read only", sources=[page], provider="Good Shepherd",answer=PAGE_HELP[page]), None
+
     answer = direct_answer(text, gateway.DS_READS)
     if answer:
         return answer, None
@@ -627,6 +660,8 @@ def prepare_request(text):
         if command[0] == "inspect":
             return dict(decision="Denied", answer="Individual DNS investigations require the network dashboard."), None
         return prepare_command(command)
+    if page in PAGE_HELP and len(text)<355:
+        text = f"On the {page} page: {text}"
     return investigate(text, allowed=gateway.DS_READS), None
 
 
@@ -634,7 +669,7 @@ def submit_instruction(body, actor):
     try:
         with database() as db:
             return delegation.submit(db, actor, body.id, body.instruction,
-                                     lambda: prepare_request(body.instruction))
+                                     lambda: prepare_request(body.instruction, getattr(body,"page",None)))
     except ValueError as exc:
         raise guard.Error(400, str(exc)) from None
 
@@ -662,7 +697,7 @@ def bridge_report(request: Request, day: date, offset: int = Query(0,ge=0,le=100
 
 
 @app.post("/owner/requests")
-def owner_submit(body: Instruction, request: Request):
+def owner_submit(body: DashboardInstruction, request: Request):
     delegation.authorize(request, "owner")
     return submit_instruction(body, "owner")
 
@@ -983,7 +1018,7 @@ def boundary_blocks(request: Request, revision: Optional[int] = None):
             domains.update(r["host"] for r in db.execute("SELECT host FROM site_schedules").fetchall())
         if current["override"] != "allow":
             for group in groups:
-                domains.update(personal.GROUPS[group])
+                domains.update(current["selected"].get(group, personal.GROUPS[group]))
         result = guard.sync_blocks(call,domains,apply)
         if apply:
             activity.log(db,"admin",f"Applied {len(domains)} Good Shepherd DNS blocks")

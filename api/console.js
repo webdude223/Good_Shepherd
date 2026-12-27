@@ -58,6 +58,7 @@ function action(parent, label, callback) {
 function showPage(name) {
   if (name === 'adult') rotateVerse();
   page = name;
+  updateContext();
   byId('menu').hidden = true;
   byId('avatar').setAttribute('aria-expanded','false');
   set('domains','');
@@ -154,6 +155,8 @@ function renderHistory(history) {
     }
   }
   set('badge',approvals.length || '');
+  byId('aiSummary').replaceChildren(element('b',byId('aiState').textContent),
+    element('span',alerts.length+' open alerts'),element('span',approvals.length+' awaiting approval'));
   if (!approvals.length) set('queue','No pending changes.');
   for (const request of approvals) {
     const panel = element('section','');
@@ -190,10 +193,11 @@ async function refresh() {
       if (ticket !== sequence) return;
       renderSystem(data);
       serviceLights(data.services);
-      renderHistory(data.history);
+
       set('aiState',data.services.inference === 'ready' ? 'Your local AI is ready.' : 'Local AI · ' + data.services.inference);
       set('vpnState','Test tunnel · ' + data.services.vpn_lab);
       set('vpnSummary','Test tunnel ' + data.services.vpn_lab + '. Your device is outside the tunnel.');
+      renderHistory(data.history);
       byId('account').hidden = false;
       byId('talk').hidden = false;
       const first = !byId('login').hidden;
@@ -217,21 +221,24 @@ async function refresh() {
 async function ask(instruction) {
   if (byId('ask').inert) return;
   byId('ask').inert = true;
-  if (page !== 'assistant') showPage('assistant');
-  subPage('chat');
+  const context = activeContext();
   const log = byId('answer');
   const reply = element('div','Checking…','reply');
   log.append(element('div',instruction,'question'),reply);
   log.scrollTop = log.scrollHeight;
   byId('question').value = '';
   try {
-    const response = await api('requests',{id:crypto.randomUUID(),instruction});
+    const response = await api('requests',{id:crypto.randomUUID(),instruction,page:context});
     reply.textContent = response.result.answer;
     if (response.result.explanation) reply.append(element('p',response.result.explanation));
     log.scrollTop = log.scrollHeight;
     if (response.status === 'pending') {
       await refresh();
-      if (page === 'assistant') subPage('approvals');
+      if (drawer.hidden && page === 'assistant') subPage('approvals');
+      else action(reply,'Review approval',()=>{
+        byId('openAdmin').click();
+        subPage('approvals');
+      });
     }
   } catch (error) {
     reply.textContent = error.message;

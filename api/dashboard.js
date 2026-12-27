@@ -161,3 +161,8 @@ $('vpnTab').onclick=()=>{
   pressed('vpnTab',true);$('vpn').hidden=false;$('heading').textContent='VPN lab';checkTunnel();
 };
 setInterval(()=>{if(!document.hidden&&!$('vpn').hidden&&$('login').hidden)checkTunnel();},5000);
+
+if (window.self !== window.top) {
+  $('backHome').hidden = true;
+  document.querySelector('header a').hidden = true;
+}

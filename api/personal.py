@@ -23,6 +23,7 @@ class Switches(BaseModel):
     revision: int
     override: Literal["normal","block","allow"]
     groups: list[str] = Field(max_length=4)
+    selected: dict[str,list[str]] | None = None
 
 
 def initialize(db):
@@ -30,6 +31,7 @@ def initialize(db):
         singleton boolean PRIMARY KEY CHECK(singleton), profile jsonb, demo jsonb,
         active boolean NOT NULL DEFAULT TRUE, override text NOT NULL DEFAULT 'normal',
         groups jsonb NOT NULL DEFAULT '[]',revision int NOT NULL DEFAULT 1)""")
+    db.execute("""ALTER TABLE household ADD COLUMN IF NOT EXISTS selected jsonb NOT NULL DEFAULT '{}'""")
     db.execute("""INSERT INTO household(singleton,profile,demo) VALUES(true,%s,'[]')
                   ON CONFLICT DO NOTHING""",(Jsonb(Profile(name="Benji",initials="BW").model_dump()),))
 
@@ -56,9 +58,13 @@ def set_protection(db,call,enabled):
 def save_switches(db,body):
     if not set(body.groups).issubset(GROUPS):
         raise guard.Error(400,"Unknown group.")
-    updated = db.execute("""UPDATE household SET override=%s, groups=%s,revision=revision+1
+    for group, sites in (body.selected or {}).items():
+        if group not in GROUPS or len(sites) != len(set(sites)) or not set(sites).issubset(GROUPS[group]):
+            raise guard.Error(400,"Choose sites from the listed group.")
+    updated = db.execute("""UPDATE household SET override=%s, groups=%s,
+                            selected=coalesce(%s, selected),revision=revision+1
                             WHERE revision=%s RETURNING revision""",
-                         (body.override,Jsonb(body.groups),body.revision)).fetchone()
+                         (body.override,Jsonb(body.groups),Jsonb(body.selected) if body.selected is not None else None,body.revision)).fetchone()
     if not updated:
         raise guard.Error(409,"Settings changed. Refresh before editing.")
 

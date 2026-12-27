@@ -169,6 +169,7 @@ async function loadStats(quiet) {
     const data = await guardRead('status',quiet);
     if (request !== statsRequest) return;
     guardOn = data.protection;
+    byId('adguard').classList.toggle('guardOff',guardOn===false);
     byId('chartDemo').hidden = true;
     light('adguard',guardOn === false ? 'off' : guardOn && data.filtering ? 'on' : 'attention','AdGuard protection');
     light('adult',data.controls.adult === false ? 'off' : data.controls.adult && guardOn ? 'on' : 'attention','Adult filter');
@@ -185,6 +186,7 @@ async function loadStats(quiet) {
   } catch (error) {
     if (request !== statsRequest) return;
     light('adguard','attention','Connect AdGuard to check protection');
+    byId('adguard').classList.remove('guardOff');
     set('guardLabel','Connect to check status');
     byId('guardPower').disabled = true;
     set('protection','Waiting for AdGuard');
@@ -239,23 +241,34 @@ async function speedTest(kind) {
   if (kind === 'internet' && !await promptChoice('Test internet speed?','This uses Apple’s network test for about 15 seconds. It can use significant data.')) return;
   testing = true;
   try {
+    sampleHistory=false;
+    gauge(kind,null);
+    const before=byId(kind+'Rate').querySelector('small')?.textContent;
     await api('lab/'+kind,{});
     for (let i=0;i<33;i++) {
       const status = await api('lab');
       renderSpeed(status);
-      if (!status.busy) { await loadHistory(); return; }
+      if (!status.busy) {
+        const result=status.speeds[kind];
+        if (!result || timestamp(result.measured)===before) throw Error('No new reading received. Check the local helper.');
+        gauge(kind,result);
+        meterResults(status);
+        await loadHistory();
+        return;
+      }
       await new Promise(resolve=>setTimeout(resolve,2000));
     }
     throw Error('Test timed out. Reopen the server helper and try again.');
-  } catch (error) { handleError(error); }
+  } catch (error) { set('meterStatus',error.message);handleError(error); }
   finally { testing = false; }
 }
 byId('internetTest').onclick = ()=>speedTest('internet');
 byId('tunnelTest').onclick = ()=>speedTest('tunnel');
 
 function wouldBlock(host,scheduled) {
-  if (household.override !== 'normal') return household.override === 'block';
-  return scheduled || household.groups.some(group=>household.catalog[group].some(domain=>host === domain || host.endsWith('.'+domain)));
+  if (household.override==='allow') return false;
+  if (household.override==='block') return true;
+  return scheduled || household.groups.some(group=>groupSites(group).some(domain=>host === domain || host.endsWith('.'+domain)));
 }
 async function saveSwitches(override,groups) {
   try {
@@ -307,17 +320,17 @@ function renderSwitches() {
   const {catalog,groups,override} = household;
   verifyBlocks();
   for (const button of document.querySelectorAll('[data-mode]')) button.setAttribute('aria-pressed',button.dataset.mode === override);
-  set('overrideInfo',{normal:'Using your usual times and switches.',block:'Every listed website and group would be blocked now.',allow:'All listed schedules and switches are paused.'}[override]);
+  set('overrideInfo',{normal:'Using your usual times and switches.',block:'All scheduled websites and included group sites selected. Choose Follow schedule to edit switches.',allow:'All manual blocks paused in this preview. Choose Follow schedule to edit switches.'}[override]);
   set('common','');
   for (const [name,sites] of Object.entries(catalog)) {
     const selected = groups.includes(name);
-    const line = row('common','Block '+name,override === 'normal' ? '' : 'Override active');
-    action(line,'View sites',()=>showSites(name,sites));
+    const line = row('common','Block '+name,groupSites(name).length+' of '+sites.length+' included');
+    action(line,'View sites',()=>chooseSites(name,sites));
     const toggle = element('button','','slider');
     toggle.setAttribute('role','switch');
     toggle.setAttribute('aria-label','Block '+name);
     toggle.setAttribute('aria-checked',String(selected));
-    toggle.disabled = override !== 'normal';
+    toggle.disabled = override !== 'normal' || !groupSites(name).length;
     toggle.onclick = async ()=>{
       toggle.disabled = true;
       toggle.setAttribute('aria-checked',String(!selected));

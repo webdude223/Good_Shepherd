@@ -6,7 +6,9 @@ let position;
 let routeActive = false;
 
 function drawRoute() {
-  set('mapMode',position ? 'Local endpoints' : 'Example route');
+  set('mapMode',!routeActive?'Test VPN off':position ? 'Local endpoints' : 'Example route');
+  set('mapTitle',!routeActive?'No active route':position?'This device and the test server':'Example only · Houston to Miami');
+  set('mapNote',!routeActive?'One local test server is available. Start the test to see an example route.':position?'Both endpoints are local. Your location stays in this tab.':'Both ends of this test are on your Mac. The cities illustrate a remote VPN. Your browser still uses your regular connection.');
   const width = mapCanvas.clientWidth;
   const height = mapCanvas.clientHeight;
   if (!width || !coastlines) return;
@@ -58,16 +60,27 @@ function drawRoute() {
   }
   const [x,y] = project(-95.37,29.76);
   const [u,v] = project(-80.19,25.76);
+  if (!routeActive) {
+    pin(u,v,'#9eb7ca','Test server · example');
+    return;
+  }
   const gradient = ctx.createLinearGradient(x,y,u,v);
   gradient.addColorStop(0,'#91bdff');
   gradient.addColorStop(1,'#77e5c1');
   ctx.strokeStyle = gradient;
   ctx.lineWidth = 2.7;
-  if (!routeActive) ctx.setLineDash([5,7]);
+
   ctx.beginPath();
   ctx.moveTo(x,y);
   ctx.quadraticCurveTo((x+u)/2,y-60,u,v);
   ctx.stroke();
+  ctx.save();
+  ctx.translate((x+u)/2,(y+v)/2-30);
+  ctx.rotate(Math.atan2(v-y,u-x));
+  ctx.fillStyle='#77e5c1';
+  ctx.beginPath();
+  ctx.moveTo(9,0);ctx.lineTo(-6,-6);ctx.lineTo(-6,6);ctx.fill();
+  ctx.restore();
   pin(x,y,'#91bdff','Houston');
   pin(u,v,'#77e5c1','Miami');
 }
@@ -81,17 +94,13 @@ new ResizeObserver(drawRoute).observe(mapCanvas);
 byId('locate').onclick = () => {
   if (position) {
     position = null;
-    set('mapTitle','Route preview · Houston to Miami');
     set('locate','Show my location');
-    set('mapNote','Example locations. Both test endpoints run on this Mac. Your browser uses its usual connection.');
     drawRoute();
     return;
   }
   if (!navigator.geolocation) return set('notice','Location unavailable in this browser.');
   navigator.geolocation.getCurrentPosition(result=>{
     position = [result.coords.longitude,result.coords.latitude];
-    set('mapTitle','This device and the test server');
-    set('mapNote','Both endpoints are local. Your location stays in this tab. Your browser uses its usual connection.');
     set('locate','Show route preview');
     drawRoute();
   },()=>set('notice','Location unavailable. The example route is still visible.'),{timeout:10000});
