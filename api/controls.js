@@ -42,11 +42,12 @@ for (const id of ['profileForm','planForm','site','windowForm','person','adultSi
   let status=form.querySelector('[role=status]') || form.querySelector('#personNote');
   if (!status) {status=element('p','');form.append(status);}
   status.setAttribute('role','status');
-  form.addEventListener('input',()=>dirty(id));
+  form.addEventListener('input',event=>{if(event.target.id!=='liveMap')dirty(id);});
   form.addEventListener('reset',()=>saved(id,''));
 }
 
 function viewAccount(open) {
+  closeRail();
   byId('menu').hidden=true;
   byId('avatar').setAttribute('aria-expanded','false');
   byId('profilePanel').hidden=!open;
@@ -94,7 +95,7 @@ function initializeProfile(p) {
     accountPhone:p.phone,networkAddress:p.address,networkIP:p.network})) byId(id).value=value||'';
   networkPoint=p.lat!=null && p.lon!=null?[p.lon,p.lat]:null;
   set('pinNote',networkPoint?'Network pin saved.':'No network pin set.');
-  set('accountName',p.name);
+  set('accountName',p.name);set('railName',p.name);
   if (p.photo) {
     const image=new Image();image.src=p.photo;image.alt=p.name;
     byId('avatar').replaceChildren(image);
@@ -199,30 +200,46 @@ function place(host,address,point) {
   link.href='https://maps.apple.com/?q='+encodeURIComponent(location);
   link.target='_blank';link.rel='noreferrer';
   box.append(symbolFor('pin'),element('span',address||location),link);
-  if (point) {
-    const canvas=document.createElement('canvas');
-    canvas.width=480; canvas.height=160; canvas.className='pinMap';
-    canvas.setAttribute('aria-label','Regional map centered on '+location);
-    box.append(canvas);
-    drawPinMap(canvas,point).catch(()=>canvas.remove());
+  if (point && byId('liveMap').checked) {
+    const [lon,lat]=point;
+    const half=.0035/Math.max(.25,Math.cos(lat*Math.PI/180));
+    const frame=document.createElement('iframe');
+    frame.id='streetMap';
+    frame.title='Street map of the proposed unlock location';
+    frame.referrerPolicy='no-referrer';
+    frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-popups');
+    frame.src='https://www.openstreetmap.org/export/embed.html?'+new URLSearchParams({
+      bbox:[lon-half,lat-.0035,lon+half,lat+.0035].join(','),layer:'mapnik',marker:lat+','+lon
+    });
+    box.append(frame);
   }
 }
-async function drawPinMap(canvas,[lon,lat]){
-  if (!coastlines) coastlines=await (await fetch('/server/land.json')).json();
-  const ctx=canvas.getContext('2d');
-  ctx.fillStyle='#335361';
-  const scale=12/Math.max(0.4,Math.cos(lat*Math.PI/180));
-  for (const ring of coastlines){
-    ctx.beginPath();
-    for (const [x,y] of ring) ctx.lineTo(240+(x-lon)*12,80+(lat-y)*scale);
-    ctx.fill();
-  }
-  ctx.fillStyle='#ffffff18';
-  for(let i=0;i<480;i+=40){ctx.fillRect(i,0,1,160);ctx.fillRect(0,i,480,1);}
-  for (const [radius,color] of [[19,'#5affe233'],[8,'white'],[5,'#089776']]){
-    ctx.beginPath();ctx.arc(240,80,radius,0,2*Math.PI);ctx.fillStyle=color;ctx.fill();
-  }
+let lookupVersion=0,lookupDelay,matchedAddress;
+function stopLookup(){
+  clearTimeout(lookupDelay);
+  lookupVersion++;
+  set('mapResult','');
 }
+function previewAddress(){
+  stopLookup();
+  const version=lookupVersion,address=byId('geoAddress').value.trim();
+  place('geoMap',address,geoPointDraft);
+  if(!byId('liveMap').checked||geoPointDraft||address.length<8||filter?.enabled)return;
+  set('mapResult','Waiting for a complete address…');
+  lookupDelay=setTimeout(async()=>{
+    try {
+      const match=await filterAPI('/coordinates',{address});
+      if(version!==lookupVersion||page!=='adult')return;
+      matchedAddress=match.address;
+      geoPointDraft=[match.lon,match.lat];
+      place('geoMap',match.address,geoPointDraft);
+      set('mapResult','Matched '+match.address);
+      set('distance',distanceLabel(geoPointDraft));
+      byId('distance').className=milesFromNetwork(geoPointDraft)>20?'warn':'';
+    }catch(error){if(version===lookupVersion)set('mapResult',error.message);}
+  },850);
+}
+byId('liveMap').onchange=previewAddress;
 function readPreferences(){
   return filter.preferences || filter.options || {};
 }
@@ -253,13 +270,16 @@ function distanceLabel(point){
   return miles==null?'Distance unknown. Set your network pin and confirm the unlock location.':miles.toFixed(1)+' miles from the network in a straight line.';
 }
 function showPlace(address,point){
+  if(byId('geoAddress').value===address&&geoPointDraft?.join()===point?.join()&&byId('streetMap'))return;
+  stopLookup();
+  matchedAddress=null;
   geoPointDraft=point;
   byId('geoAddress').value=address||'';
   place('geoMap',address,point);
   set('distance',address?distanceLabel(point):'');
   byId('distance').className=milesFromNetwork(point)>20?'warn':'';
 }
-byId('geoAddress').oninput=()=>{geoPointDraft=null;set('geoMap','');set('distance','');};
+byId('geoAddress').oninput=()=>{geoPointDraft=null;matchedAddress=null;set('distance','');previewAddress();};
 byId('geoPin').onclick=()=>pinHere(point=>{
   showPlace(point[1].toFixed(5)+', '+point[0].toFixed(5),point);dirty('placeForm');
 },()=>saved('placeForm','Location unavailable. Enter an address instead.',true));
@@ -268,7 +288,8 @@ byId('placeForm').onsubmit=async e=>{
   e.preventDefault();
   const form=e.currentTarget;
   const revision=filter.revision;
-  let address=byId('geoAddress').value.trim();
+  stopLookup();
+  let address=matchedAddress||byId('geoAddress').value.trim();
   let point=geoPointDraft;
   form.inert=true;
   try {
@@ -284,6 +305,7 @@ byId('placeForm').onsubmit=async e=>{
       if(!await promptChoice(far?'That’s more than 20 miles away':'Save this location?',address+' · '+distanceLabel(point)+(far?' That’s a long trip to unlock. Are you sure?':''),false,'Save location'))return;
     }
     if(revision!==filter.revision)throw Error('Settings changed. Review and save again.');
+    showPlace(address,point);
     await saveFilter(filter.people,filter.start,filter.end,{location:address,lon:point?.[0],lat:point?.[1]});
     saved('placeForm',address?'Location saved for preview.':'Location cleared.');
   } catch(error){saved('placeForm',error.message,true);}
@@ -297,7 +319,7 @@ function renderPreferences(){
     showDayChoices();
   }
   if(on||!byId('placeForm').dataset.dirty) showPlace(o.location,o.lat!=null?[o.lon,o.lat]:null);
-  for(const field of byId('placeForm').elements)field.disabled=on;
+  for(const field of byId('placeForm').elements)field.disabled=on&&field.id!=='liveMap';
   byId('passwordForm').hidden=on;
   if(on)resetPasswords();
   set('passwordState',on?(filter.partner?'Partner password required to unlock.':'Password lock off for this activation.'):
@@ -320,8 +342,7 @@ function setupLocks(preview=false) {
     notifyPartners:contacts?'Notify on and off · '+contacts:'',
     hasPartner:(preview?filter.partner:filter.password_ready)?'Partner password has been set.':''
   };
-  const active=filter.options||{};
-  const defaults={timed:active.timed!==false,geo:preview?!!active.location:false,notifyPartners:active.notify!==false,hasPartner:preview?filter.partner:filter.password_ready};
+  const defaults=safeguardChoices();
   for(const box of switches){
     const area=box.closest('fieldset').querySelector('div');
     area.textContent=summaries[box.id];
@@ -359,6 +380,7 @@ function showLocks(){
   set('currentLocks',filter.enabled?lockSummary({...o,timed:o.timed!==false,start:filter.start,end:filter.end,partner:filter.partner})+
     (o.notify!==false && filter.people.length?' Notifications selected.':' Notifications off.'):'Choose your safeguards when you turn on protection.');
   renderPreferences();
+  drawSafeguards();
   set('domainRows','');
   for (const domain of filter.domains||[]) {
     const item=row('domainRows',domain,filter.enabled?'Removal locked':'Custom block');
@@ -461,7 +483,11 @@ function addHelp(button,copy) {
     dismissHelp();
     if(same)return;
     helpAnchor=info;
-    bubble.textContent=copy;
+    if(Array.isArray(copy)){
+      const list=element('ul','');
+      for(const text of copy)list.append(element('li',text));
+      bubble.replaceChildren(list);
+    }else bubble.textContent=copy;
     bubble.showPopover();
     const rect=info.getBoundingClientRect();
     const left=Math.max(10,Math.min(innerWidth-bubble.offsetWidth-10,rect.right-bubble.offsetWidth));
@@ -483,11 +509,14 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')dismissHelp();});
 document.addEventListener('scroll',dismissHelp,true);
 document.addEventListener('click',e=>{if(!e.target.closest('.infoButton'))dismissHelp();});
 for (const [key,text] of Object.entries(hints)) addHelp(byId(key),text);
-addHelp(byId('override'),'Block all covers scheduled sites and selected group sites. Allow all removes Good Shepherd’s manual blocks. Follow schedule restores your individual switches. Automatic hours are still a preview. Sync with AdGuard to update live blocks.');
+addHelp(byId('override'),[
+  'Block all blocks listed websites and selected group sites.',
+  'Allow all pauses these rules. Adult filtering stays in place.',
+  'Follow rules uses individual switches and previews saved time rules.'
+]);
 for (const [id,copy] of Object.entries({adultSite:'Add a block immediately. Removal is locked until protection is off.',
   planForm:'Compare the download speed on your bill to results shown under VPN.',
-  profileForm:'Save your contact details, picture and network location on this server. This does not add you to any notification list.',
-  windowForm:'The time window is in your server’s time zone. Weekly windows start on the days you choose.'}))
+  profileForm:'Save your contact details, picture and network location on this server. This does not add you to any notification list.'}))
   addHelp(byId(id).querySelector('button:not([type=button])'),copy);
 
 const syncTop=byId('syncTop');
@@ -553,4 +582,73 @@ function peacefulScene(){
   ${mirrored('<path d="M25 178Q40 207 58 211" stroke="#efa373" stroke-width="13" stroke-linecap="round"/><path d="M15 161Q32 155 44 189L26 199Z" fill="url(#robe)"/><path d="M54 212q15 5 21-4M62 207q-4-9-8-1" stroke="#ffd09a" stroke-width="6" stroke-linecap="round"/>')}
   </g>${mirrored('<path d="M0 296Q26 255 103 251Q75 300 0 296" fill="url(#petal)" stroke="#a1e5c6"/>')}
   <path d="M0 302Q-32 285 0 255Q32 285 0 302" fill="url(#petal)"/>`;
+}
+
+function closeRail(){
+  document.body.classList.remove('railOpen');
+  byId('menuOpen').setAttribute('aria-expanded','false');
+  byId('railShade').hidden=true;
+}
+byId('menuOpen').onclick=()=>{
+  document.body.classList.add('railOpen');
+  byId('railShade').hidden=false;
+  byId('menuOpen').setAttribute('aria-expanded','true');
+  byId('rail').querySelector('button').focus();
+};
+byId('railShade').onclick=closeRail;
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeRail();});
+byId('railAlerts').onclick=()=>byId('readAlerts').click();
+byId('profileLink').onclick=()=>byId('avatar').click();
+Object.assign(drawings,{
+  home:'M4 4h9v9H4zM19 4h9v9h-9zM4 19h9v9H4zM19 19h9v9h-9z',
+  bell:'M4 24h24l-3-5v-6a9 9 0 0 0-18 0v6zM13 28q3 4 6 0M16 2v2',
+  stars:'M13 5Q13 16 2 18Q13 18 13 30Q14 18 25 18Q13 16 13 5M25 2v10m-5-5h10',
+  moon:'M26 22A13 13 0 0 1 10 4a13 13 0 1 0 16 18Z',
+  devices:'M16 24H3V5h24v5M8 28h8M11 24v4M20 13h10v16H20zM24 26h2',
+  sliders:'M3 8h9m7 0h10M3 23h15m7 0h4M19 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M25 23a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
+  friends:'M15 10a5 5 0 1 1-10 0 5 5 0 1 1 10 0M2 27v-3a8 7 0 0 1 16 0v3zM20 6a5 5 0 1 1 0 9M22 18q8 0 8 9h-7',
+  gps:'M28 16a12 12 0 1 1-24 0 12 12 0 1 1 24 0M16 1v7m0 16v7M1 16h7m16 0h7M20 16a4 4 0 1 1-8 0 4 4 0 1 1 8 0'
+});
+for(const button of document.querySelectorAll('#rail>button')){
+  const key=({overview:'home',adguard:'shield',vpn:'web',shepherd:'devices',adult:'lock',assistant:'stars',boundaries:'moon',apps:'sliders'})[button.dataset.page]||'bell';
+  const art=vector('0 0 32 32','',icon(key,16,16,30,'currentColor'));
+  art.setAttribute('aria-hidden','true');
+  button.prepend(art);
+}
+const lockTypes={timed:['Time lock','clock'],geo:['Location lock','gps'],hasPartner:['Partner password','lock'],notifyPartners:['Accountability','friends']};
+function safeguardChoices(){
+  const active=filter.options||{}, prefs=readPreferences();
+  if(filter.enabled)return {timed:active.timed!==false,geo:!!active.location,notifyPartners:active.notify!==false&&!!filter.people.length,hasPartner:filter.partner};
+  return {timed:prefs.timed??(active.timed!==false),geo:!!prefs.location&&!!prefs.geo,
+    notifyPartners:!!filter.people.length&&(prefs.notifyPartners??true),hasPartner:filter.password_ready&&(prefs.hasPartner??true)};
+}
+function drawSafeguards(){
+  const selected=safeguardChoices();
+  const host=byId('safetyTiles');
+  host.replaceChildren();
+  for(const [key,[label,art]] of Object.entries(lockTypes)){
+    const on=!!selected[key],toggle=byId('arm'+key);
+    toggle.setAttribute('aria-checked',String(on));
+    toggle.disabled=filter.enabled;
+    const tile=element('div','','safetyTile');
+    tile.dataset.active=String(on);
+    tile.append(vector('0 0 32 32',label,icon(art,16,16,29,'currentColor')),element('strong',label),
+      element('span',!on?'Off':key==='geo'?'Preview':!filter.enabled?'Selected':key==='notifyPartners'&&filter.people.some(p=>p.email&&!filter.channels.email||p.phone&&!filter.channels.phone)?'Check delivery':'On'));
+    host.append(tile);
+    toggle.onclick=async()=>{
+      if(filter.enabled)return;
+      const missing=!on&&({geo:!readPreferences().location,notifyPartners:!filter.people.length,hasPartner:!filter.password_ready})[key];
+      if(missing){
+        toggle.animate([0,-6,6,-5,5,0].map(x=>({transform:'translateX('+x+'px)'})),{duration:290});
+        const note=toggle.closest('section').querySelector('[role=status],#delivery');
+        note.textContent=({geo:'Save an unlock location first.',notifyPartners:'Add a partner first.',hasPartner:'Save a partner password first.'})[key];
+        note.className='warn';return;
+      }
+      toggle.disabled=true;
+      try{await saveFilter(filter.people,filter.start,filter.end,{selection:{[key]:!on}});
+        set('switchFeedback',label+(!on?' selected for activation.':' off for the next activation.'));
+      }catch(error){handleError(error);}
+      finally{toggle.disabled=!!filter?.enabled;}
+    };
+  }
 }

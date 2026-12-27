@@ -13,6 +13,7 @@ def initialize(db):
     db.execute("INSERT INTO shepherd_settings(singleton) VALUES(TRUE) ON CONFLICT DO NOTHING")
     db.execute("""CREATE TABLE IF NOT EXISTS site_schedules(
         host TEXT PRIMARY KEY, start INT NOT NULL, finish INT NOT NULL)""")
+    db.execute("ALTER TABLE site_schedules ADD COLUMN IF NOT EXISTS allowance INT CHECK(allowance BETWEEN 1 AND 1440)")
     db.execute("""CREATE TABLE IF NOT EXISTS activity (
         id BIGSERIAL PRIMARY KEY, happened TIMESTAMPTZ DEFAULT now() NOT NULL,
         category TEXT NOT NULL, message TEXT NOT NULL, details JSONB NOT NULL,

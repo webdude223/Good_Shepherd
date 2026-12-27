@@ -296,7 +296,7 @@ function renderSwitches() {
   const {catalog,groups,override} = household;
   verifyBlocks();
   for (const button of document.querySelectorAll('[data-mode]')) button.setAttribute('aria-pressed',button.dataset.mode === override);
-  set('overrideInfo',{normal:'Using your usual times and switches.',block:'All scheduled websites and included group sites selected. Choose Follow schedule to edit switches.',allow:'All manual blocks paused in this preview. Choose Follow schedule to edit switches.'}[override]);
+  set('overrideInfo',{normal:'Using saved rules and individual switches.',block:'All scheduled websites and included group sites selected. Choose Follow rules to edit switches.',allow:'All manual blocks paused in this preview. Choose Follow rules to edit switches.'}[override]);
   set('common','');
   for (const [name,sites] of Object.entries(catalog)) {
     const selected = groups.includes(name);

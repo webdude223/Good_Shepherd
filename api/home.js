@@ -25,6 +25,7 @@ for (const button of document.querySelectorAll('[data-sub]')) button.onclick = (
 byId('readAlerts').onclick = () => { showPage('assistant'); subPage('notifications'); };
 
 async function subPage(name) {
+  document.body.classList.toggle('showAlerts',name==='notifications');
   byId('subHelp').hidden = name === 'chat';
   set('subHelp', {
     chat:'Ask a question in your own words. Try “Is everything working?” or “What can you do?”',
@@ -358,7 +359,13 @@ async function schedules() {
   const date = new Date();
   const now = date.getHours()*60 + date.getMinutes();
   for (const item of items) {
-    const {host,start,finish} = item;
+    const {host,start,finish,allowance} = item;
+    if(allowance){
+      const line=row('sites',host,allowance+' minutes allowed per day · Preview only');
+      action(line,'Preview limit',()=>promptChoice('Daily allowance',wouldBlock(host,false)?'Your manual rules block this site.':'After '+allowance+' minutes on '+host+', access would pause until tomorrow. No usage is tracked.',true));
+      action(line,'Remove',async()=>{await api('sites',{host,start,end:finish,allowance,remove:true});await schedules();});
+      continue;
+    }
     const scheduled = start < finish ? now>=start && now<finish : now>=start || now<finish;
     const active = wouldBlock(host,scheduled);
     const line = row('sites',host,clock(start)+' – '+clock(finish)+(active ? ' · Would block now' : ' · Outside schedule'));
@@ -366,11 +373,21 @@ async function schedules() {
     action(line,'Remove',async()=>{ await api('sites',{host,start,end:finish,remove:true}); await schedules(); });
   }
 }
+byId('site').onchange=()=>{
+  const duration=byId('durationRule').checked;
+  for(const id of ['from','until','allowMinutes']){
+    const input=byId(id);
+    input.closest('label').hidden=input.disabled=id==='allowMinutes'?!duration:duration;
+  }
+  set('saveRule',duration?'Save limit':'Save schedule');
+};
 byId('site').onsubmit = async event => {
   event.preventDefault();
   try {
-    await api('sites',{host:byId('host').value,start:minutes('from'),end:minutes('until')});
+    const duration=byId('durationRule').checked;
+    await api('sites',{host:byId('host').value,start:duration?0:minutes('from'),end:duration?1:minutes('until'),
+      allowance:duration?byId('allowMinutes').valueAsNumber:null});
     await schedules();
-    saved('site','Schedule saved for preview.');
+    saved('site',duration?'Daily allowance saved for preview.':'Schedule saved for preview.');
   } catch (error) { saved('site',error.message,true); }
 };

@@ -56,6 +56,8 @@ function action(parent, label, callback) {
 }
 
 function showPage(name) {
+  closeRail();
+  window.scrollTo(0,0);
   if (!byId('profilePanel').hidden) viewAccount(false);
   if (name === 'adult') rotateVerse();
   page = name;

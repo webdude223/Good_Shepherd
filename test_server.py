@@ -194,6 +194,37 @@ class DatabaseTests(unittest.TestCase):
             self.assertEqual(reply["sources"],[page])
             self.assertEqual(reply["decision"],"Read only")
 
+    def test_duration_preview(self):
+        from contextlib import nullcontext
+        db=self.db
+        for table in ("site_schedules","household"):
+            db.execute(f"CREATE TEMP TABLE {table} (LIKE public.{table} INCLUDING ALL)")
+        db.execute("INSERT INTO household(singleton) VALUES(TRUE)")
+        with patch.object(main,"database",return_value=nullcontext(db)), patch.object(main.delegation,"authorize"):
+            site=main.Site(host="example.org",start=0,end=1,allowance=30)
+            main.save_site(site,Mock())
+            self.assertEqual(main.sites(Mock())[0]["allowance"],30)
+            site.allowance=None
+            site.start=1300
+            main.save_site(site,Mock())
+            self.assertIsNone(main.sites(Mock())[0]["allowance"])
+            site.remove=True
+            main.save_site(site,Mock())
+            self.assertEqual(main.sites(Mock()),[])
+
+    def test_safeguard_switches(self):
+        db=self.db
+        db.execute("INSERT INTO protection(singleton) VALUES(TRUE)")
+        flags={"enabled":False,"protection_enabled":True}
+        call=Mock(return_value=flags)
+        settings=main.protection.Settings(revision=1,start=600,end=1080,people=[],selection={"timed":False})
+        main.protection.configure(db,call,settings)
+        self.assertFalse(main.protection.current(db,call)[1]["preferences"]["timed"])
+        flags["enabled"]=True
+        settings.revision=2
+        with self.assertRaises(guard.Error):
+            main.protection.configure(db,call,settings)
+
     def test_saved_safeguards(self):
         db=self.db
         db.execute("INSERT INTO protection(singleton) VALUES(TRUE)")

@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from base64 import b64encode
 from urllib.parse import urlencode
 from http.client import HTTPSConnection
+from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 from psycopg.types.json import Jsonb
 import guard
@@ -41,6 +42,7 @@ class Settings(BaseModel):
     start: int = Field(ge=0,le=1439)
     end: int = Field(ge=0,le=1439)
     people: list[Contact] = Field(max_length=12)
+    selection: dict[Literal["timed","geo","hasPartner","notifyPartners"],bool] | None = None
     days: list[int] | None = Field(default=None,min_length=1,max_length=7)
     location: str | None = Field(default=None,max_length=250)
     lat: float | None = Field(default=None,ge=-90,le=90)
@@ -130,9 +132,11 @@ def configure(db, call, body):
         values = [p[key].casefold() for p in people if p[key]]
         if len(values) != len(set(values)):
             raise guard.Error(400,"This contact is already listed.")
-    if any(x is not None for x in (body.days,body.location,body.password)) and state["enabled"]:
+    if any(x is not None for x in (body.days,body.location,body.password,body.selection)) and state["enabled"]:
         raise guard.Error(409,"Safeguards are locked while filtering is on.")
     preferences=dict(state["preferences"])
+    if body.selection:
+        preferences.update(body.selection)
     if body.days is not None:
         if not set(body.days).issubset(range(7)):
             raise guard.Error(400,"Choose valid weekdays.")
@@ -140,8 +144,9 @@ def configure(db, call, body):
     if body.location is not None:
         if (body.lat is None)!=(body.lon is None):
             raise guard.Error(400,"Choose a complete location.")
-        preferences.update(location=body.location.strip(),lat=body.lat,lon=body.lon)
+        preferences.update(geo=bool(body.location.strip()),location=body.location.strip(),lat=body.lat,lon=body.lon)
     if body.password:
+        preferences["hasPartner"]=True
         db.execute("UPDATE protection SET pending_hash=%s",(password_hash(body.password),))
     db.execute("UPDATE protection SET preferences=%s",(Jsonb(preferences),))
     db.execute("""UPDATE protection SET start_min=%s,end_min=%s,people=%s,

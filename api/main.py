@@ -124,7 +124,7 @@ async def local_only(request: Request, call_next):
     response.headers["Cache-Control"] = "no-store"
     if request.url.path not in ("/docs", "/docs/oauth2-redirect", "/redoc"):
         ancestors = "'self'" if request.url.path == "/" else "'none'"
-        frames = "'self' http://127.0.0.1:3080" if request.url.path == "/server" else "'none'"
+        frames = "'self' http://127.0.0.1:3080 https://www.openstreetmap.org/export/embed.html" if request.url.path == "/server" else "'none'"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; "
             f"frame-src {frames}; frame-ancestors {ancestors}")
@@ -930,6 +930,7 @@ class Site(BaseModel):
     host: str = Field(max_length=253)
     start: int = Field(ge=0,le=1439)
     end: int = Field(ge=0,le=1439)
+    allowance: int | None = Field(default=None,ge=1,le=1440)
     remove: StrictBool = False
 
 
@@ -937,16 +938,16 @@ class Site(BaseModel):
 def save_site(body: Site, request: Request):
     delegation.authorize(request,"owner")
     host = body.host.strip().lower()
-    if not guard.domain_pattern.fullmatch(host) or body.start == body.end:
+    if not guard.domain_pattern.fullmatch(host) or (body.allowance is None and body.start == body.end):
         raise guard.Error(400,"Enter a domain and two distinct times.")
     with database() as db:
         db.execute("UPDATE household SET revision=revision+1")
         if body.remove:
             db.execute("DELETE FROM site_schedules WHERE host=%s",(host,))
         else:
-            db.execute("""INSERT INTO site_schedules VALUES (%s,%s,%s)
-                ON CONFLICT(host) DO UPDATE SET start=excluded.start,finish=excluded.finish""",
-                (host,body.start,body.end))
+            db.execute("""INSERT INTO site_schedules(host,start,finish,allowance) VALUES (%s,%s,%s,%s)
+                ON CONFLICT(host) DO UPDATE SET start=excluded.start,finish=excluded.finish,allowance=excluded.allowance""",
+                (host,body.start,body.end,body.allowance))
         activity.log(db,"admin","Removed site schedule" if body.remove else "Saved site schedule")
     return {"saved":True}
 
