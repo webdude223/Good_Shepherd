@@ -8,9 +8,12 @@ from fastapi.encoders import jsonable_encoder
 from psycopg.types.json import Jsonb
 import activity
 import guard
+import dashboard_sessions
 
 
-def authorize(request, role):
+def authorize(request, role, *, key_only=False):
+    if role == "owner" and not key_only and dashboard_sessions.valid(request):
+        return
     key = os.getenv("DS_" + role.upper() + "_TOKEN", "")
     other = os.getenv("DS_VAL_TOKEN" if role == "owner" else "DS_OWNER_TOKEN", "")
     if (not re.fullmatch("[a-f0-9]{64}", key) or key in (other, os.getenv("DS_READ_TOKEN"))

@@ -27,7 +27,7 @@ function glyph(name){
   mark.setAttribute('aria-hidden','true');
   return mark;
 }
-const navIcons=['grid','globe','link','devices','speed','bell','moon','sliders','spark','book','settings'];
+const navIcons=['grid','shieldcheck','link','devices','speed','bell','moon','leaf','spark','book','settings'];
 each('#rail>button',(button,i)=>button.prepend(glyph(navIcons[i])));
 each('[data-icon]',node=>node.prepend(glyph(node.dataset.icon)));
 each('[data-view]',button=>button.onclick=()=>showPage(button.dataset.view));
@@ -55,15 +55,24 @@ byId('checkAll').onclick=()=>refresh();
 byId('showCatalog').onclick=()=>byId('catalog').scrollIntoView();
 byId('serverApprovals').onclick=()=>{showPage('inbox');selectInbox('approvals');};
 byId('alertPrefs').onclick=()=>{demoDevices=false;showPage('shepherd');byId('limits').scrollIntoView({block:'center'});};
-const mode=byId('theme');
-mode.value=localStorage.getItem('gs-appearance')==='dark'?'dark':'light';
-mode.onchange=()=>{
-  document.body.classList.toggle('night',mode.value==='dark');
-  localStorage.setItem('gs-appearance',mode.value);
-};
-mode.onchange();
+for(const [key,label] of [['light','Light'],['dark','Dark'],['system','Follow system']]){
+  const tile=element('label','','themeTile '+key);
+  const preview=element('span','','themePreview');
+  preview.setAttribute('aria-hidden','true');
+  for(const tone of (key==='system'?['light','dark']:[key])){
+    const mock=element('span','','mock '+tone);
+    mock.append(element('i',''),picture(tone==='light'?'cabin':'night'),element('b',''));
+    preview.append(mock);
+  }
+  const option=element('input','');option.type='radio';option.name='appearance';option.value=key;
+  option.onchange=()=>{localStorage.setItem('gs-appearance',key);applyAppearance();};
+  const name=element('span',label);name.prepend(option);
+  tile.append(preview,name);byId('theme').append(tile);
+}
+applyAppearance();
 byId('server').append(q('.tools'));
 function routeScreen(name){
+  byId('v2Panel').hidden=true;byId('topAction').hidden=false;
   if(name==='review'){pauseReview();if(household)verifyBlocks();}
   const [title,parent,label,target,iconName]=routes[name];
   for(const key of Object.keys(routes))byId(key).hidden=key!==name;
@@ -77,7 +86,7 @@ function routeScreen(name){
   actionButton.onclick=()=>{
     if(routes[target])showPage(target);
     else if(target.startsWith('story:'))helpStory(target.slice(6));
-    else if(target==='manage')q('#shepherd a').click();
+    else if(target==='manage')openDirectory();
     else byId(target).click();
   };
   if(name==='inbox')selectInbox(inboxTab);
@@ -89,6 +98,7 @@ function routeScreen(name){
   if(name==='vpn'||name==='places')drawWorld();
   if(name==='setup')byId('reviewActivation').disabled=true;
   if(name==='shepherd'&&demoDevices)demoDevices=false;
+  if(name!=='shepherd')pendingDeviceView='';
   if(name==='assistant'&&!drawer.hidden)toggleDrawer(false);
   if(name!=='speed'&&speedTask)cancelSpeed();
   if(name!=='adult'&&name!=='setup')stopLookup();
@@ -107,16 +117,32 @@ window.addEventListener('popstate',()=>{
   if(Object.hasOwn(routes,next)&&page!==next)showPage(next);
 });
 function showProfile(profile){
+  if(page==='vpn')drawWorld();
   set('greeting',profile.first||profile.name?'Welcome home, '+(profile.first||profile.name.split(' ')[0])+'.':'Welcome home.');
   each('.planDisplay',node=>node.textContent=profile.plan?profile.plan+' Mbps':'Plan not set');
 }
+const homeNotice={};
+function refreshGreeting(){
+  const {server,ads,alerts,approvals}=homeNotice;
+  const [message,label,route]=server?['A local service needs attention.','Check services','server']:
+    ads==='off'?['Ad blocking is off.','Review protection','adguard']:
+    ads&&ads!=='on'?['We couldn’t confirm ad blocking.','Check protection','adguard']:
+    alerts?['You have '+alerts+' open alert'+(alerts===1?'':'s')+'.','Review alerts','inbox']:
+    approvals?['A change is waiting for your approval.','Review changes','inbox']:
+    ['','',''];
+  byId('homeStatus').hidden=byId('homeAction').hidden=!route;
+  set('homeStatus',message);set('homeAction',label);
+  byId('homeAction').onclick=()=>{showPage(route);if(route==='inbox')selectInbox(alerts?'notifications':'approvals');};
+}
 function checkedSystem(data,failed){
+  homeNotice.server=failed.length>0;refreshGreeting();
   set('serverDot',failed.length?'Check server':'Local server');
   byId('serverDot').classList.toggle('fault',!!failed.length);
   set('checkedAt','Checked '+timestamp(Date.now()));
 
 }
 function checksFailed(){
+  homeNotice.server=true;refreshGreeting();
   set('serverDot','Server unavailable');byId('serverDot').classList.add('fault');
   set('headline','Checks unavailable');set('health','Last readings may be out of date.');
   set('services','Unable to check services. Try again.');set('aiState','Status unavailable');
@@ -128,6 +154,7 @@ function inboxState(history){
   lastHistory=history;
   const known=Array.isArray(history?.alerts)&&Array.isArray(history?.approvals);
   const n=known?history.alerts.length:null,m=known?history.approvals.length:null;
+  homeNotice.alerts=n;homeNotice.approvals=m;refreshGreeting();
   set('showAlerts','Open alerts · '+(n??'—'));set('showApprovals','Approvals · '+(m??'—'));
   byId('topBell').setAttribute('aria-label',known?'Notifications, '+n+' alerts, '+m+' approvals':'Notifications unavailable');
   byId('topBell').classList.toggle('pending',!!(n||m));
@@ -161,10 +188,17 @@ function sendQuick(text){
 }
 byId('quickAsk').onsubmit=e=>{e.preventDefault();const field=q('#quickAsk input');sendQuick(field.value.trim());field.value='';};
 byId('suggestion').onclick=()=>sendQuick('Is everything working?');
+byId('freshSample').onclick=async()=>{
+  if(!await promptChoice('Collect a fresh sample?','Check the last 15 minutes of activity. This can save a sample and create alerts.',false,'Collect sample'))return;
+  showPage('addresses');
+  byId('sample').scrollIntoView({block:'center'});
+  byId('sample').click();
+};
 const asCount=n=>Number.isFinite(n)?n.toLocaleString():'—';
 function webUnavailable(){
-  set('homeStatus','Ad blocking status unavailable. Good Shepherd’s browsing VPN is off.');
+  homeNotice.ads='unavailable';refreshGreeting();
   for(const id of ['homeStats','dnsTotals','frequent','popular','denied','threatCounts'])set(id,'Connect AdGuard to see activity.');
+  each('.addressPeriod',label=>label.textContent='Unavailable');
   set('reportPeriod','Unavailable');set('dnsPeriod','Unavailable');
   action(byId('dnsTotals'),'Retry',()=>loadStats(false));
 }
@@ -176,9 +210,10 @@ function webReport(data,caption){
   const ratio=valid&&total>0?blocked/total:null;
   const percent=ratio===null?'—':(ratio*100).toFixed(1)+'%';
   const period=stats.dns_queries?.length===24&&stats.time_units==='hours'?'Last 24 hours':caption;
+  each('.addressPeriod',label=>label.textContent=period);
   set('reportPeriod',period);set('dnsPeriod',period);
   const state=data.protection===false||data.filtering===false?'off':data.protection&&data.filtering?'on':'unconfirmed';
-  set('homeStatus','Ad blocking is '+state+'. Your Good Shepherd VPN is off.');
+  homeNotice.ads=state;refreshGreeting();
   const ring=element('div','','ring');
   ring.append(vector('0 0 168 168',percent+' blocked by rules','<circle cx="84" cy="84" r="75" stroke="#e2e4d1" stroke-width="16"/><circle transform="rotate(-90 84 84)" cx="84" cy="84" r="75" fill="none" stroke="currentColor" stroke-width="16" pathLength="100" stroke-dasharray="'+(ratio??0)*100+' 100"/>'));
   const center=element('div','');center.append(element('b',percent),element('span','blocked by rules'));ring.append(center);
@@ -188,17 +223,42 @@ function webReport(data,caption){
   }
   byId('homeStats').replaceChildren(ring,list);
   q('[data-widget="AdGuard"] .foot span').textContent='¹ Outside rule blocks. Other filters may apply.';
-  const bar=element('progress','');bar.max=total||1;bar.value=valid?blocked:0;bar.setAttribute('aria-label','Share blocked by rules');
-  const main=element('div','','number');main.append(element('strong',asCount(blocked)),' of '+asCount(total)+' requests blocked by rules');
-  byId('dnsTotals').replaceChildren(main,bar,element('p',percent+' blocked by rules · '+asCount(allowed)+' outside those rules'));
-  set('threatCounts','Known threats  '+asCount(stats.num_replaced_safebrowsing)+'   ·   Adult-site matches  '+asCount(stats.num_replaced_parental));
+  const main=element('div','','number');
+  main.append(element('strong',asCount(blocked)),' of '+asCount(total)+' requests blocked');
+  const bar=element('div','','shareBar');
+  bar.setAttribute('aria-hidden','true');
+  if(ratio!==null){
+    const fill=element('span','');
+    fill.style.width=100*ratio+'%';
+    if(ratio>0&&ratio<1)fill.className='partial';
+    bar.append(fill);
+  }else bar.classList.add('empty');
+  const legend=element('div','','dnsLegend');
+  for(const [title,value] of [['Blocked by rules',percent],['Allowed',asCount(allowed)+' requests']]){
+    const key=element('div','');
+    key.append(element('b',title),element('span',value));
+    legend.append(key);
+  }
+  byId('dnsTotals').replaceChildren(main,bar,legend);
+  const counts=byId('threatCounts');
+  counts.replaceChildren();
+  for(const [iconName,title,count] of [['shield','Known threats blocked',stats.num_replaced_safebrowsing],['leaf','Adult sites blocked',stats.num_replaced_parental]]){
+    const item=element('div','');
+    item.append(glyph(iconName),title,element('b',asCount(count)));
+    counts.append(item);
+  }
+  if(stats.num_replaced_parental||stats.num_replaced_safebrowsing){
+    legend.append(element('small','Allowed counts requests outside these rules. Other filters may still block them.'));
+  }
   const sorted=items=>(Array.isArray(items)?items:[]).flatMap(item=>Object.entries(item||{})).filter(([,n])=>Number.isFinite(n)).sort((a,b)=>b[1]-a[1]);
   const top=sorted(stats.top_queried_domains),denied=sorted(stats.top_blocked_domains);
   const max=Math.max(1,top[0]?.[1]||0,denied[0]?.[1]||0);
   for(const [id,items] of [['popular',top],['denied',denied],['frequent',denied.slice(0,5)]]){
     set(id,items.length?'':(id==='popular'?stats.top_queried_domains:stats.top_blocked_domains)?'No addresses recorded.':'Addresses unavailable.');
     for(const [host,n] of items){
-      const entry=row(id,host);entry.append(element('b',asCount(n)));
+      const entry=row(id,host);
+      if(id==='frequent')entry.prepend(glyph('ban'));
+      entry.append(element('b',asCount(n)+(id==='frequent'?(n===1?' time':' times'):'')));
       if(id!=='frequent'){
         const scale=element('progress','');scale.max=max;scale.value=n;scale.setAttribute('aria-label',host);entry.append(scale);
       }
@@ -218,7 +278,8 @@ function picture(key){
 }
 function previewCity(city){
   selectedCity=city;
-  showPage('vpn');
+  if(page==='vpn')drawWorld();
+  else showPage('vpn');
 }
 function cityTile(city){
   const tile=element('button','','city');
@@ -227,33 +288,60 @@ function cityTile(city){
   tile.disabled=city===selectedCity;
   tile.onclick=()=>previewCity(city);return tile;
 }
+// Small offline gazetteer for city-only addresses. Never transmit an address on page load.
+function approximateHome(address){
+  const normalized=(address||'').toLowerCase().replace(/[^a-z]+/g,' ').trim();
+  const centers=[
+    ['Houston','TX','Texas',-95.37,29.76],['Dallas','TX','Texas',-96.8,32.78],
+    ['Austin','TX','Texas',-97.74,30.27],['San Antonio','TX','Texas',-98.49,29.42],
+    ['Miami','FL','Florida',-80.19,25.76],['Winchester','VA','Virginia',-78.16,39.18],
+    ['New York','NY','New York',-74.01,40.71],['Chicago','IL','Illinois',-87.63,41.88],
+    ['Seattle','WA','Washington',-122.33,47.61],['San Francisco','CA','California',-122.42,37.77],
+    ['Los Angeles','CA','California',-118.24,34.05],['Denver','CO','Colorado',-104.99,39.74]
+  ];
+  for(const [label,abbr,state,lon,lat] of centers){
+    if([abbr,state].some(region=>(' '+normalized+' ').includes((' '+label+' '+region+' ').toLowerCase())))
+      return {label,point:[lon,lat]};
+  }
+}
 function drawWorld(){
   const profile=household?.profile;
   const map=byId('atlasMap');
   const world=new Image();world.src='/sanctuary/Art/world.svg';world.alt='World map of example locations';
   map.replaceChildren(world);
-  if(profile?.lat!=null&&profile.lon!=null){
-    const x=(profile.lon+180)/3.6,y=(84-profile.lat)/1.68;
-    const pin=element('span','My home','homePin');pin.style.left=x+'%';pin.style.top=Math.max(3,Math.min(96,y))+'%';map.append(pin);
+  const exact=homeCoordinates();
+  // City-only account entries are illustrative and never used for distance checks.
+  const city=approximateHome(profile?.address);
+  const point=exact||city?.point;
+  if(point){
+    const x=(point[0]+180)/3.6,y=(84-point[1])/1.68;
+    const pin=element('span','','homePin');pin.setAttribute('role','img');pin.setAttribute('aria-label',exact?'Home':'Home near '+city.label);pin.prepend(glyph('home'));pin.style.left=x+'%';pin.style.top=Math.max(3,Math.min(96,y))+'%';map.append(pin);
     if(selectedCity){
       const [,,,u,v]=selectedCity;
       map.append(vector('0 0 100 100','Example route only','<path d="M'+x+' '+y+' Q'+(x+u)/2+' '+Math.min(y,v)*.1+' '+u+' '+v+'" stroke="currentColor" stroke-width=".6" stroke-dasharray="1.2 .7"/>'));
-      map.querySelector('svg').setAttribute('preserveAspectRatio','none');
+      map.querySelector('.art svg').setAttribute('preserveAspectRatio','none');
     }
   }
   for(const city of cities){
     const pin=element('button','','cityPin');
     pin.setAttribute('aria-label','Preview '+city[0]);pin.style.left=city[3]+'%';pin.style.top=city[4]+'%';
-    pin.setAttribute('aria-pressed',String(city===selectedCity));pin.onclick=()=>previewCity(city);map.append(pin);
+    pin.setAttribute('aria-pressed',String(city===selectedCity));pin.onclick=()=>{previewCity(city);map.querySelector('[aria-pressed=true]').focus({preventScroll:true});};map.append(pin);
   }
   const panel=byId('destination');
   set('routeTitle',selectedCity?'Example VPN route':'Choose a VPN location');
   panel.replaceChildren(picture(selectedCity?.[2]||'tunnel'),element('span',selectedCity?'Preview only · VPN off':'VPN off','chip caution'),
     element('h2',selectedCity?selectedCity[0]+', '+selectedCity[1]:'At home'),
     element('p',selectedCity?'This illustration does not change your browsing route.':'This Mac is using its regular connection. Remote locations aren’t available yet.'));
-  action(panel,selectedCity?'Exit preview':'Choose a location',()=>selectedCity?previewCity(null):showPage('places'));
-  panel.querySelector('button').className='primary';
-  action(panel,'View local test',()=>showPage('lab'));
+  if(!point)action(panel,'Set home pin in Account settings',openAccount);
+  if(selectedCity)action(panel,'Clear selection',()=>previewCity(null));
+  const test=element('div','','vpnSide');
+  const control=element('button','','primary');control.id='sidePower';
+  control.onclick=()=>byId('vpnPower').click();
+  const message=element('small','','tag');message.id='sideState';message.role='status';
+  test.append(element('b','Local VPN test'),message,control);
+  panel.append(test);
+  updateSidePower();
+  action(panel,'Connection details',vpnDetails);
   set('quickTitle',selectedCity?'Other locations':'Quick connections');
   byId('quickCities').replaceChildren(...cities.filter(c=>c!==selectedCity).slice(0,3).map(cityTile));
   byId('placesGrid').replaceChildren(...cities.map(cityTile));
@@ -292,9 +380,9 @@ function speedReady(error=''){
   const lower=element('div','','grid two');
   const measures=element('section','');measures.append(element('h2',error?'A few things to check':'What we’ll measure'));
   const items=error?[['wifi','Check the connection','Try opening another website.'],['server','Check the server','Verify that the local helper is running.'],['refresh','Retry','Check the helper again before testing.']]:
-    [['download','Download','How fast you receive files and videos · Mbps'],['upload','Upload','How fast you send photos and files · Mbps'],['clock','Response time','Internet delay in ms isn’t reported by this helper.']];
+    [['download','Download','How fast you receive files and videos.'],['upload','Upload','How fast you send photos and files.'],['timer','Response time','How long a signal takes to go there and back.']];
   for(const [key,title,info] of items){
-    const line=element('div','','item');const label=element('div',title);label.append(element('span',info,'tag'));line.append(glyph(key),label);measures.append(line);
+    const line=element('div','','item');const label=element('div',title);label.append(element('span',info,'tag'));line.append(medal(key),label);if(!error)line.append(element('small',key==='timer'?'ms':'Mbps'));measures.append(line);
   }
   const summary=element('section','','sage');
   summary.append(element('b','Your internet plan'),element('h2',household?.profile.plan?household.profile.plan+' Mbps':'Plan not set'),
@@ -330,12 +418,25 @@ function speedReading(result,sample,running){
     action(card,sample?'Return to speed test':'Run another test',()=>loadSpeed());
     if(result.measured)card.append(element('p',timestamp(result.measured)));
   }
-  side.append(picture('hare'),element('h2',running?'What’s happening?':'How does that compare?'),element('p',running?'Measuring downloads and uploads.':comparison||'Add your plan in Settings to compare speeds.'),element('p',sample?'Fictional example. Your saved plan and results are unchanged.':'Measured on the home server Mac. The local VPN test is separate.'));
-  if(!running)action(side,'View internet plan',()=>showPage('apps'));
+  side.classList.add('speedSteps');
+  if(running&&sample)head.lastChild.classList.add('caution');
+  side.append(picture('hare'),element('h2','What’s happening?'));
+  const steps=[
+    ['Checking response time',sample?'18 ms':'Unavailable'],
+    ['Measuring downloads',running?'':down!=null?down.toFixed(1)+' Mbps':'Unavailable'],
+    ['Measuring uploads',running?'':result?.up!=null?result.up.toFixed(1)+' Mbps':'Unavailable']
+  ];
+  steps.forEach(([title,value],index)=>{
+    const state=value==='Unavailable'?'missing':value?'done':index===1||!sample?'current':'waiting';
+    const item=element('div','','speedStep '+state);
+    item.append(state==='done'?medal('check'):element('span',state==='missing'?'–':String(index+1),'medal'),element('span',title),element('small',value));
+    side.append(item);
+  });
+  if(!sample)side.append(element('small','The Mac reports both speeds together. Internet response time isn’t available.'));
   top.append(card,side);
   const bottom=element('div','','grid three');
   for(const [name,value,explain] of [['Upload speed',result?.up!=null?result.up.toFixed(1)+' Mbps':'Waiting','Sending files and photos'],['Response time',sample?'18 ms':'Unavailable',sample?'Example internet response':'Local VPN timing is separate.'],['Tested from',sample?'Example server':'Home server','This is separate from your phone’s Wi-Fi speed.']]){
-    const tile=element('section','');tile.append(element('b',name),element('h2',value),element('p',explain));bottom.append(tile);
+    const tile=element('section','');const label=element('b',name);label.prepend(medal(['upload','timer','server'][bottom.children.length]));tile.append(label,element('h2',value),element('p',explain));bottom.append(tile);
   }
   speedHost.replaceChildren(top,bottom);
   set('speedLive',(sample?'Sample. ':'')+(running?'Testing. ':'Test complete. ')+(down!=null?down.toFixed(1)+' Mbps download. ':'')+(running?'':comparison));
@@ -384,7 +485,7 @@ q('#speed .srOnly').id='speedLive';byId('speedLive').setAttribute('role','status
 
 // Device names are presentation labels only. Keep the inventory's profile IDs.
 function groupName(name){return ({Primary:'Household',Guest:'Guests','Internet of Things':'Smart home'})[name]||name;}
-function groupIcon(name){return ({Primary:'home',Guest:'group','Internet of Things':'wifi',Restricted:'ban',Archived:'archive'})[name];}
+function groupIcon(name){return ({Primary:'home',Guest:'group','Internet of Things':'tv',Restricted:'ban',Archived:'archive'})[name];}
 function directoryState(data){
   const count=data.devices.length;
   set('deviceHeading',demoDevices?'Device examples':count?'Your saved devices':'Add your first device');
@@ -396,6 +497,18 @@ function directoryState(data){
   set('monitorState',household?.active?'Monitoring is on':'Monitoring is off');
   byId('shepherd').classList.toggle('sampleMode',demoDevices);
 }
+function medal(name){
+  const badge=element('span','','medal');badge.append(glyph(name));return badge;
+}
+const recentIP=byId('recentIP');
+recentIP.onchange=()=>{
+  const manual=recentIP.value==='manual';
+  byId('manualIP').hidden=!manual;
+  byId('deviceIP').value=manual?'':recentIP.value;
+  deviceValid();
+};
+byId('deviceExample').onclick=()=>{byId('deviceDialog').close();byId('demoToggle').click();};
+for(const [id,icon] of [['addDevice','plus'],['discover','refresh'],['deviceExample','play']])byId(id).append(glyph(icon));
 const register=byId('registerDevice');
 function deviceValid(){
   const ip=byId('deviceIP').value.trim();
@@ -408,7 +521,7 @@ function deviceValid(){
 }
 register.oninput=deviceValid;
 byId('addDevice').onclick=()=>{
-  register.reset();set('deviceError','');set('discovery','');deviceValid();byId('deviceDialog').showModal();
+  register.reset();recentIP.length=2;recentIP.options[0].text='Check for devices first';recentIP.onchange();set('deviceError','');set('discovery','No devices found yet');deviceValid();byId('deviceDialog').showModal();
 };
 byId('cancelDevice').onclick=()=>byId('deviceDialog').close();
 byId('discover').onclick=async()=>{
@@ -417,18 +530,27 @@ byId('discover').onclick=async()=>{
     const sample=await guardRead('monitor');
     const clients=sample.clients.filter(c=>c.address&&!c.name);
     set('discovery',clients.length?'Recent lookups · not live connections':'No new devices found.');
-    for(const c of clients)action(byId('discovery'),c.address,()=>{byId('deviceIP').value=c.address;deviceValid();});
+    recentIP.length=2;
+    recentIP.options[0].text=clients.length?'Choose a device':'No recent devices';
+    for(const c of clients)recentIP.add(new Option(c.address,c.address));
+    recentIP.selectedIndex=0;recentIP.onchange();
   }catch(error){set('discovery',error.message);}
 };
 register.onsubmit=async e=>{
   e.preventDefault();
   const profile=byId('deviceGroup').value;
+  const duplicate=deviceData?.devices.find(d=>d.address===byId('deviceIP').value.trim());
+  if(duplicate){
+    set('deviceError','This address is already saved. ');
+    byId('deviceError').append(vBtn('View '+duplicate.name,()=>{byId('deviceDialog').close();deviceProfile(duplicate);}));
+    return;
+  }
   register.inert=true;
   try{
     const result=await fetch('/guard/devices',{method:'POST',headers:{'Content-Type':'application/json','X-DS':'dashboard',...(agh?{Authorization:agh}:{})},
       body:JSON.stringify({name:byId('friendlyName').value.trim(),address:byId('deviceIP').value.trim(),profile,internet:profile!=='Restricted',lan:profile==='Trusted'})});
     if(!result.ok)throw Error((await result.json()).detail||'Check your device details.');
-    byId('deviceDialog').close();await loadDevices();
+    byId('deviceDialog').close();await loadDevices();if(!byId('v2Panel').hidden)openDirectory(false);
   }catch(error){set('deviceError',error.message);}
   finally{register.inert=false;}
 };
@@ -445,10 +567,10 @@ function pauseState(result){
 function pauseReview(){
   const current=new Set(pauseReport?.active),draft=new Set(pauseReport?.selected);
   set('reviewTitle','Review '+(pauseReport?.planned??'—')+' selected sites');
-  set('reviewStatus',pauseReport?pauseReport.count+' manual blocks in AdGuard. Your changes are pending until confirmed.':'Unable to verify the current rules. Return to your draft and retry.');
+  set('reviewStatus',pauseReport?pauseReport.count+' manual blocks in AdGuard. '+(pauseReport.matches?'Settings saved.':'Your changes are pending until confirmed.'):'Unable to verify the current rules. Return to your draft and retry.');
   set('reviewTable','');
   const remaining=new Set([...current,...draft]);
-  const groups=Object.keys(household?.catalog||{}).map(name=>[name,household.catalog[name]]);
+  const groups=Object.entries((groupDraft||household)?.catalog||{});
   for(const [label,domains] of [...groups,['Other websites',[...remaining]]]){
     const items=domains.filter(host=>remaining.delete(host));
     if(!items.length)continue;
@@ -470,58 +592,174 @@ function durationLabel(start,finish){
 }
 function previewHours(items){
   firstSchedule=items.find(item=>!item.allowance);
-  const {start,finish,host}=firstSchedule||{start:1320,finish:420,host:'Example'};
-  const length=(finish-start+1440)%1440;
-  set('scheduleText',host+' · '+clock(start)+' to '+clock(finish)+' · Preview only. Nothing changes automatically.');
-  const track=element('div','','hours'),span=element('div',durationLabel(start,finish));
-  span.style.width=length/14.4+'%';span.style.left=(1440-length)/28.8+'%';track.append(span);
-  byId('timeline').replaceChildren(track);
+  const {start,finish,host}=firstSchedule||{};
+  set('scheduleText',!firstSchedule?'No hours set. Choose a website and preview its nightly pause.':host+' · '+friendlyTime(start)+' to '+friendlyTime(finish)+' · These hours don’t start or stop a block automatically.');
+  drawHours('timeline',start,finish);
+  drawHours('blackoutTimeline');
 }
+function drawHours(id,start,finish){
+  const track=element('div','','timeTrack'),axis=element('div','','timeAxis');
+  const offset=(start+360)%1440,length=(finish-start+1440)%1440;
+  track.append(glyph('sun'));
+  ['6 PM','Midnight','6 AM','Noon','6 PM'].forEach(t=>axis.append(element('span',t)));
+  byId(id).replaceChildren(track,axis);
+  if(!Number.isFinite(length)||!length){
+    track.classList.add('unset');return;
+  }
+  const end=offset+length;
+  const parts=end<=1440?[[offset,end]]:[[offset,1440],[0,end-1440]];
+  const widest=parts.reduce((a,b)=>a[1]-a[0]>=b[1]-b[0]?a:b);
+  for(const part of parts){
+    const [a,b]=part,bar=element('div','','timeSpan');
+    bar.style.left=a/14.4+'%';bar.style.width=(b-a)/14.4+'%';
+    if(part===widest&&b-a>=330){
+      bar.append(glyph(start>finish?'moon':'clock'),element('span',durationLabel(start,finish)));
+    }
+    track.append(bar);
+  }
+  for(const [time,mark] of [[start,offset],[finish,end>1440?end-1440:end]]){
+    const dot=element('span','','timeMark');
+    dot.style.left=mark/14.4+'%';
+    if(length>=180&&length<=1260)dot.append(element('b',friendlyTime(time)));
+    track.append(dot);
+  }
+
+}
+previewHours([]);
 function scheduleEditor(item=firstSchedule){
   siteForm.reset();byId('host').value=item?.host||'';
   byId('durationRule').checked=!!item?.allowance;
   if(!item?.allowance)q('#site [value=schedule]').checked=true;
-  byId('from').value=clock(item?.start??1320);byId('until').value=clock(item?.finish??420);
+  byId('from').value=item&&!item.allowance?clock(item.start):'';byId('until').value=item&&!item.allowance?clock(item.finish):'';
   byId('allowMinutes').value=item?.allowance||30;
   siteForm.onchange();timelineCopy();byId('scheduleDialog').showModal();
 }
 function timelineCopy(){
   const start=minutes('from'),end=minutes('until');
-  set('schedulePreview',byId('durationRule').checked?'Daily allowance · Preview only':start===end?'Choose two different times.':durationLabel(start,end)+' · Preview only');
+  const duration=byId('durationRule').checked;
+  const valid=Number.isFinite(start+end)&&start!==end;
+  const title=duration?'Daily allowance':valid?durationLabel(start,end):'Choose start and end times';
+  byId('schedulePreview').replaceChildren(element('h2',title),element('p',duration?(byId('allowMinutes').value||'0')+' minutes per day':valid?friendlyTime(start)+' to '+friendlyTime(end):''),element('span','Preview only','chip caution'));
 }
 siteForm.addEventListener('input',timelineCopy);
 byId('editSchedule').onclick=()=>scheduleEditor();
 function filterDisplay(state){
-  set('contactCount',state.people.length+' of 12 contacts');
-  set('zoneLabel',state.zone);
-  set('timeLabel',clock(state.start)+' – '+clock(state.end));
-  set('timeNote',state.enabled&&state.options?.timed!==false?'Time lock active '+daySummary(state.options||{}):'Saved hours only apply when the time lock is enabled.');
+  set('contactCount',state.people.length>5?'Existing contacts · '+state.people.length:state.people.length+' of 5 contacts');
+  set('zoneLabel',state.zone.split('/').pop().replaceAll('_',' ')+' time');
+  const hours=friendlyTime(state.start)+' to '+friendlyTime(state.end);
+  set('timeLabel',hours);
+  set('setupStatus',state.enabled?'Filter on':'Filter off');
+  set('lockHours','Allow the filter to turn off only from '+hours+' ('+byId('zoneLabel').textContent+').');
+  set('contactSummary',state.people.length?state.people.length+' contact'+(state.people.length===1?'':'s')+' saved':'No contacts selected');
+  set('timeNote',state.enabled&&state.options?.timed!==false?'Time lock active '+daySummary(state.options||{}):'These hours only apply when you turn on the time lock.');
+  set('editHours',state.enabled?'View hours':'Edit hours');
+  set('contactLink','Manage contacts');
+  set('contactHint',state.enabled?'You can add contacts. Existing contacts stay locked while protection is on.':state.people.length+' of 5 contacts saved.');
+  byId('editSafeguards').hidden=state.enabled;
+  const list=byId('domainRows'),show=byId('viewBlocklist');
+  const updateList=()=>{
+    show.setAttribute('aria-expanded',String(!list.hidden));
+    show.textContent=(list.hidden?'View blocklist':'Hide blocklist')+' ('+(state.domains?.length||0)+')';
+  };
+  updateList();
+  show.onclick=()=>{list.hidden=!list.hidden;updateList();};
   byId('reviewActivation').disabled=state.enabled;
-  set('reviewActivation',state.enabled?'Filter is on':'Review activation');
+  set('reviewActivation',state.enabled?'Filter is on':'Review activation →');
 }
-byId('contactLink').onclick=()=>{showPage('setup');byId('person').closest('section').scrollIntoView();};
+function openEditor(id){
+  showPage('setup');
+  const panel=byId(id).closest('details');
+  panel.open=true;panel.scrollIntoView({block:'center'});
+}
+const contactManager=byId('contactManager'),contactParent=contactManager.parentElement;
+byId('contactLink').onclick=()=>{
+  if(!filter)return;
+  const dialog=byId('contactsDialog');
+  dialog.append(contactManager);
+  dialog.showModal();
+  if(!filter.people.length)byId('add').click();
+};
+byId('contactsDialog').onclose=()=>{
+  byId('discard').click();
+  contactParent.append(contactManager);
+};
+byId('editHours').onclick=()=>openEditor('windowForm');
 byId('reviewActivation').onclick=()=>{if(filter&&!filter.enabled)setupLocks();};
 function practiceOnly(){
-  const host=byId('fiction');host.replaceChildren(element('h3','Sample contacts'));
+  const modal=byId('practiceDialog'),host=byId('fiction');
+  const owner=household?.profile?.name?.trim().replace(/\s+/g,' ');
+  host.replaceChildren();
   for(const name of ['Jamie','Riley','Taylor']){
-    const btn=element('button',name,'route');
+    const btn=element('button','');
+    const badge=element('span',name[0],'contactBadge');
+    badge.setAttribute('aria-hidden','true');
+    btn.append(badge,name,glyph('check'));
     btn.onclick=()=>{
       for(const sibling of host.querySelectorAll('button'))sibling.setAttribute('aria-pressed',String(sibling===btn));
-      set('practiceMsg','Hi '+name+', the adult filter was turned off in this example. You’re seeing this because you’re a trusted contact.');
+      set('practiceTo','To '+name);
+      set('practiceTime',new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}));
+      const partner=owner&&owner!=='Owner'?' '+owner:'';
+      set('practiceMsg','Hi '+name+', this is Good Shepherd. This is a notification that your accountability partner'+partner+' has turned off their adult content filter.');
     };
     host.append(btn);
   }
-  host.querySelector('button').click();byId('practiceDialog').showModal();
+  modal.querySelector('.closeX').onclick=()=>modal.close();
+  host.querySelector('button').click();
+  modal.showModal();
 }
-byId('practice').onclick=byId('tryPractice').onclick=practiceOnly;
-byId('termSearch').oninput=e=>{
-  const word=e.target.value.trim().toLowerCase();
-  let visible=0;
-  each('#terms details',d=>{d.hidden=!d.textContent.toLowerCase().includes(word);if(!d.hidden)visible++;});
-  set('termCount',visible?'':'No matching terms. Try a shorter word.');
+byId('practice').onclick=practiceOnly;
+byId('tryPractice').onclick=()=>{
+  const dialog=byId('deliveryTest'),select=byId('testRecipient'),send=byId('sendTest');
+  const choices=[],revision=filter?.revision;
+  select.replaceChildren();
+  for(const [index,person] of (filter?.people||[]).entries()){
+    for(const channel of ['email','phone']){
+      if(!person[channel])continue;
+      select.add(new Option([person.name,channel==='email'?'Email':'SMS',person[channel]].filter(Boolean).join(' · ')));
+      choices.push({index,channel,revision});
+    }
+  }
+  byId('cancelTest').onclick=dialog.querySelector('.closeX').onclick=()=>dialog.close();
+  let version=0;
+  dialog.onclose=()=>{version++;select.replaceChildren();set('testPreview','');};
+  select.onchange=async()=>{
+    const current=++version,choice=choices[select.selectedIndex];
+    send.disabled=true;
+    set('testPreview','');
+    set('testStatus',choice?'Loading message…':'Add a partner in Manage contacts first.');
+    if(!choice)return;
+    try{
+      const preview=await filterAPI('/test-message',{...choice,confirm:false});
+      if(current!==version)return;
+      set('testPreview',preview.message);
+      set('testStatus',preview.ready?'Ready to send one message.':(choice.channel==='email'?'Email':'SMS')+' delivery isn’t configured on this server.');
+      send.disabled=!preview.ready;
+    }catch(e){if(current===version)set('testStatus',e.message);}
+  };
+  send.onclick=async()=>{
+    const current=version,choice=choices[select.selectedIndex];
+    if(!await promptChoice('Send a real test?',select.selectedOptions[0].text+' will receive this message now.',false,'Yes, send test'))return;
+    send.disabled=select.disabled=true;
+    set('testStatus','Sending…');
+    try{
+      await filterAPI('/test-message',{...choice,confirm:true});
+      if(current===version)set('testStatus','Accepted by the provider. Ask your partner to confirm receipt.');
+    }catch(e){if(current===version){set('testStatus',e.message);send.disabled=false;}}
+    finally{if(current===version)select.disabled=false;}
+  };
+  select.disabled=!choices.length;
+  dialog.showModal();select.onchange();
 };
 const tutorials=['guard','vpn','limits'];
 function helpStory(key){
+  if(key==='guard'){
+    const guide=byId('dnsGuide').content.firstElementChild.cloneNode(true);
+    guide.querySelectorAll('[data-icon]').forEach(node=>node.prepend(glyph(node.dataset.icon)));
+    guide.querySelector('button').onclick=()=>helpStory('vpn');
+    openStory('How does AdGuard filter a page?',guide,[]);
+    q('#story .closeX').focus({preventScroll:true});
+    return;
+  }
   if(key==='ai'){
     const example=element('div','','exampleChat');
     example.append(element('p','Why were 226 requests blocked?','question'),
@@ -555,3 +793,17 @@ each('dialog',dialog=>{
   const h=dialog.querySelector('h2');
   if(h){if(!h.id)h.id=dialog.id+'Title';dialog.setAttribute('aria-labelledby',h.id);}
 });
+
+function friendlyTime(minutes){
+  const h=Math.floor(minutes/60),m=minutes%60;
+  return (h%12||12)+(m?':'+String(m).padStart(2,'0'):'')+(h<12?' AM':' PM');
+}
+for(const modal of [byId('story'),byId('lookup'),byId('contactsDialog'),byId('scheduleDialog')]){
+  modal.querySelector('.closeX').onclick=()=>modal.close();
+  modal.addEventListener('click',e=>{
+    if(e.target!==modal||(modal.id==='story'&&!modal.querySelector('.dnsExample')))return;
+    const r=modal.getBoundingClientRect();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)modal.close();
+  });
+}
+byId('cancelPreview').onclick=()=>byId('scheduleDialog').close();

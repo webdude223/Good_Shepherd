@@ -174,36 +174,6 @@ for (const button of document.querySelectorAll('[data-story]')) {
   };
 }
 
-const metaphors = [
-  'DNS stands for Domain Name System. Think of looking up a friend’s name to find their street address.',
-  'Like a doorman turning away an uninvited guest while letting you in.',
-  'An IP address tells the network where to deliver a reply.',
-  'Only the two ends can open the tube.',
-  'Each square represents five megabits. At 50 Mbps, five times as much data moves in one second as at 10 Mbps.',
-  'A stopwatch measures how long you wait for a reply, like hearing an echo.',
-  'Everyday things can ask for updates just like your phone.',
-  'One server can run several tools and answer requests from different devices.',
-  'Like a flight simulator, the controls work without moving the real plane.',
-  'Like traffic lights, the color tells you what to do at a glance.'
-];
-Object.entries(guide).forEach(([term,detail],i)=>{
-  const analogy = metaphors[i];
-  const panel = element('details','');
-  const summary = element('summary','');
-  const copy = element('span','');
-  copy.append(element('b',term),element('p',detail));
-  summary.append(symbolFor(['book','stop','pin','lock','speed','clock','tv','server','play','lights'][i]),copy);
-  panel.append(summary);
-  panel.ontoggle = ()=>{
-    if (!panel.open) { panel.querySelector('.illustration')?.remove(); return; }
-    const art = element('div','','illustration');
-    const diagram = guidePicture(i);
-    art.append(diagram,element('p',analogy));
-    panel.append(art);
-  };
-  byId('terms').append(panel);
-});
-
 const servicesByDomain = {
   'tiktok.com':['TikTok','play'],'facebook.com':['Facebook','chat'],'instagram.com':['Instagram','camera'],
   'x.com':['X','chat'],'reddit.com':['Reddit','chat'],'snapchat.com':['Snapchat','camera'],

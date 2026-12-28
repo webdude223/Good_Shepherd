@@ -14,7 +14,7 @@ function evaluateBoundary(p,day,time,used){
   return [false,'No restriction from this rule at this time.'];
 }
 if(typeof module!=='undefined')module.exports=evaluateBoundary;
-else {
+else if(document.getElementById('bProfile')) {
 const days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const base={mode:'scheduled',days:[0,1,2,3,4,5,6],start:1320,end:420,minutes:0,cooldown:0};
 let data={rules:[],events:[]},current=null,offset=0,loaded=false;

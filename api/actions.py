@@ -114,6 +114,8 @@ def schedule(command, rules):
             raise ValueError("Rule locked. Use Boundaries to request a change and let the cooldown finish.")
     settings=dict(mode='scheduled',days=list(range(7)),start=start,end=end,minutes=0,cooldown=0)
     if old:
+        if 'domains' in old['settings']:
+            settings['domains']=old['settings']['domains']
         for key in ('minutes','cooldown'):
             settings[key]=old['settings'][key]
     plan=dict(kind='schedule',profile=profile,category=category,settings=settings,

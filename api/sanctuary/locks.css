@@ -1,0 +1,54 @@
+/* Filter setup and review share the same spacing and labels. */
+#setup .lockColumns details summary{width:fit-content;gap:8px}
+#setup .lockColumns details summary::after{margin:0}
+#setup .lockColumns details[open] summary{margin-bottom:12px}
+#setup #person:not([hidden]),#setup #placeForm,#setup #passwordForm{
+  display:flex;flex-wrap:wrap;align-items:center;gap:12px;min-width:0
+}
+#setup :is(#person,#placeForm,#passwordForm)>:is(label,p,div){flex:1 0 100%;min-width:0;margin:0}
+#setup :is(#person,#placeForm,#passwordForm) input:not([type=checkbox]){margin:6px 0 0;width:100%;min-width:0}
+#setup #phoneHint{display:block;font-weight:400;margin-top:6px;font-size:13px}
+#setup #people:not(:empty),#setup #person{margin-top:16px}
+#setup #people .item{flex-wrap:wrap}
+#setup #people .item>div{overflow-wrap:anywhere;min-width:0}
+#setup .practiceSide #delivery{font-size:14px}
+#setup #locationStatus{background:var(--sage)}
+#setup #geoMap span{display:block;margin-bottom:6px}
+#setup #geoMap .art{display:none}
+#setup #windowForm label{min-width:112px;flex:1}
+#setup #windowForm {gap:12px}
+#setup #windowForm>*{margin:0}
+#setup #weekdays{flex-basis:100%}
+#setup #weekdays label{min-width:60px;font-size:14px}
+#setup #windowForm [role=status],#setup #windowForm .saveRow{flex-basis:auto}
+#setup #windowForm [role=status]{font-size:14px}
+#setup #windowForm input{max-width:100%}
+#setup :is(#placeForm,#passwordForm,#person)>p:empty{display:none}
+.sanctuary #locks{max-width:580px}
+#locks fieldset{padding:0 0 14px;margin:0 0 16px;border:none;border-bottom:1px solid var(--line);border-radius:0}
+#locks legend{width:100%;padding:0}
+#locks legend label{width:100%;justify-content:space-between;font:700 17px DM;color:var(--ink)}
+#locks legend input[role=switch]{margin-left:auto;order:1;background:var(--edge)}
+#locks legend input:checked{background:var(--solid)}
+.sanctuary #locks fieldset div{padding-right:52px;margin-top:6px;font:400 15px/1.45 DM;color:var(--soft)}
+#locks fieldset:has(:disabled):not(:has(:checked)) legend label{color:var(--soft);cursor:default}
+#locks #lockNote{color:var(--amber)}
+#prompt #promptText{margin:18px 0 24px}
+.activationSummary{display:grid;gap:14px;font:400 16px/1.45 DM}
+.activationSummary .activationItem{display:flex;gap:12px;align-items:flex-start;min-width:0}
+.activationSummary .glyph{color:var(--mint);margin:0}
+.activationSummary span,.activationSummary small{display:block;color:var(--soft)}
+.activationSummary span.warn{color:var(--amber)}
+.activationItem>div{min-width:0;overflow-wrap:anywhere}
+.activationItem .quiet{padding-left:0}
+.activationSummary iframe{width:100%;height:180px;border:1px solid var(--edge);border-radius:16px}
+#prompt:has(.activationSummary) form{justify-content:center;gap:12px}
+#prompt:has(.activationSummary) #yes{color:white;background:var(--solid)}
+@media(max-width:520px){
+ #setup #windowForm label{min-width:96px}
+ #setup #windowForm input[type=time]{width:100%;padding:10px 6px}
+ #setup #weekdays label{min-width:60px}
+ #setup #passwordForm .line{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+ #setup #passwordForm label{min-width:0}
+ .sanctuary #locks fieldset div{padding-right:0}
+}

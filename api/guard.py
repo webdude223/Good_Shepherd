@@ -53,11 +53,7 @@ def summary(call):
     status = call("status")
     config = call("filtering/status")
     stats = call("stats")
-    entries = []
-    for rule in config.get("user_rules") or []:
-        match = re.fullmatch(r"(@@)?\|\|([^\s]+)\^", rule)
-        if match and domain_pattern.fullmatch(match[2]):
-            entries.append({"domain": match[2], "action": "allow" if match[1] else "block"})
+    entries = editable_rules(split_managed(rules(config))[0])
     return {
         "protection": status.get("protection_enabled"),
         "filtering": config.get("enabled"),
@@ -68,7 +64,7 @@ def summary(call):
             "replaced_parental", "replaced_safebrowsing", "top_queried_domains", "top_blocked_domains")},
         "lists": [{"id": str(item["id"]), "name": item["name"], "enabled": item["enabled"],
                    "count": item.get("rules_count")} for item in config.get("filters") or []],
-        "entries": entries,
+        "entries": list(entries),
     }
 
 
@@ -78,8 +74,80 @@ def activity(call):
              "reason": row.get("reason")} for row in rows[:25]]
 
 
-def change(call, kind, target, enabled):
+def editable_rules(items):
+    for line in items:
+        match = re.fullmatch(r"(@@)?\|\|([^\s]+)\^", line)
+        if match and domain_pattern.fullmatch(match[2]):
+            yield {"domain": match[2], "action": "allow" if match[1] else "block"}
+
+
+def overlaps(a, b):
+    return a == b or a.endswith("." + b) or b.endswith("." + a)
+
+
+def rule_change(call, kind, target, enabled, protected, preview):
+    target = target.strip().lower()
+    if target.endswith("."):
+        target = target[:-1]
+    if not domain_pattern.fullmatch(target):
+        raise Error(400, "Enter a domain such as example.org without a URL or path.")
+    config = call("filtering/status")
+    before = rules(config)
+    ordinary, managed = split_managed(before)
+    rule = ("@@" if kind == "allow" else "") + "||" + target + "^"
+    if enabled:
+        if kind == "allow":
+            locked = "This site stays blocked. An exception could override the adult filter."
+            if not isinstance(protected, (list, tuple)) or any(
+                    not isinstance(d, str) or not domain_pattern.fullmatch(d) or overlaps(target, d)
+                    for d in protected):
+                raise Error(409, locked)
+            for line in before:
+                match = re.fullmatch(r"\|\|(.+)\^\$important", line.strip().lower())
+                if match and overlaps(target, match[1]):
+                    raise Error(409, locked)
+            # AdGuard resolves allow rules before dynamic parental checks. A
+            # single hostname check cannot guarantee the safety of every subdomain.
+            if call("parental/status").get("enabled") is not False:
+                raise Error(409, locked)
+        for entry in editable_rules(before):
+            if overlaps(entry["domain"], target):
+                if kind != entry["action"]:
+                    raise Error(409, "An opposite rule covers " + entry["domain"] + ". Review it first.")
+                if entry["domain"] != target or preview or rule in managed:
+                    raise Error(409, "A rule already covers part or all of this address: " + entry["domain"])
+                return
+    elif rule not in ordinary:
+        if rule in managed:
+            raise Error(409, "Manage this website in Internet Boundaries.")
+        return
+    if preview:
+        return {"domain": target, "action": kind, "subdomains": True,
+                "active": config.get("enabled") is True and call("status").get("protection_enabled") is True}
+    after = before + [rule] if enabled else before.copy()
+    if not enabled:
+        # Remove only the ordinary rule, even if a boundary has the same text.
+        idx = next(i for i, item in enumerate(before) if item == rule and
+                   (not managed or not before.index(BEGIN) < i < before.index(END)))
+        after.pop(idx)
+    if rules(call("filtering/status")) != before:
+        raise Error(409, "Rules changed. Refresh before editing.")
+    call("filtering/set_rules", {"rules": after})
+    if rules(call("filtering/status")) != after:
+        raise Error(502, "Change could not be verified. Refresh before retrying.")
+
+
+def change(call, kind, target, enabled, protected=(), preview=False):
     with writes:
+        if kind in ("allow", "block"):
+            return rule_change(call, kind, target, enabled, protected, preview)
+        if preview:
+            raise Error(400, "Only website rules can be previewed.")
+        if kind == "adult" and enabled:
+            config = call("filtering/status")
+            if (any(line.strip().startswith("@@") for line in rules(config)) or
+                    any(item.get("enabled") for item in config.get("whitelist_filters") or [])):
+                raise Error(409, "Remove Always allow rules and turn off AdGuard allowlists before enabling the adult filter.")
         if kind in controls:
             path = controls[kind]
             if call(path + "/status").get("enabled") != enabled:
@@ -97,21 +165,6 @@ def change(call, kind, target, enabled):
                 call("filtering/set_url", {"url": item["url"], "whitelist": False,
                      "data": {"name": item["name"], "url": item["url"], "enabled": enabled}})
             if lookup()["enabled"] == enabled:
-                return
-        elif kind in ("allow", "block") and domain_pattern.fullmatch(target):
-            before = rules(call("filtering/status"))
-            block = "||" + target + "^"
-            allow = "@@" + block
-            rule = allow if kind == "allow" else block
-            if enabled and (block if kind == "allow" else allow) in before:
-                raise Error(409, "Remove the opposite rule for this domain first.")
-            if (rule in before) == enabled:
-                return
-            after = before + [rule] if enabled else [x for x in before if x != rule]
-            if rules(call("filtering/status")) != before:
-                raise Error(409, "Rules changed. Refresh before editing.")
-            call("filtering/set_rules", {"rules": after})
-            if (rule in rules(call("filtering/status"))) == enabled:
                 return
         else:
             raise Error(400, "Enter a domain such as example.org without a URL or path.")

@@ -11,6 +11,7 @@ def initialize(db):
     db.execute("""CREATE TABLE IF NOT EXISTS boundary_rules (
         profile TEXT NOT NULL, category TEXT NOT NULL, settings TEXT NOT NULL,
         revision TEXT NOT NULL, unlock_at TEXT, PRIMARY KEY(profile,category))""")
+    db.execute("ALTER TABLE boundary_rules ADD COLUMN IF NOT EXISTS proposal TEXT")
     db.execute("""CREATE TABLE IF NOT EXISTS boundary_events (
         id BIGSERIAL PRIMARY KEY, happened TEXT NOT NULL, profile TEXT NOT NULL,
         category TEXT NOT NULL, action TEXT NOT NULL)""")
@@ -18,7 +19,7 @@ def initialize(db):
 
 def read(db):
     rows = db.execute("SELECT * FROM boundary_rules ORDER BY profile,category").fetchall()
-    return {"rules": [{**dict(row), "settings": json.loads(row["settings"])} for row in rows],
+    return {"rules": [{**dict(row), "proposal": json.loads(row["proposal"]) if row["proposal"] else None, "settings": json.loads(row["settings"])} for row in rows],
             "events": db.execute("SELECT happened,profile,category,action FROM boundary_events ORDER BY id DESC LIMIT 20").fetchall(),
             "now": datetime.now(timezone.utc).isoformat()}
 
@@ -50,14 +51,19 @@ def change(db, body):
     if row:
         row["settings"] = json.loads(row["settings"])
     now = datetime.now(timezone.utc)
-    settings, deadline = transition(row, body.action, body.settings.model_dump() if body.settings else None, now)
+    proposed = body.settings.model_dump() if body.settings else None
+    if row and row["proposal"] and body.action in ("save", "remove"):
+        if json.loads(row["proposal"]) != {"action": body.action, "settings": proposed}:
+            raise Conflict("Confirm the original request or cancel it before changing the rule.")
+    settings, deadline = transition(row, body.action, proposed, now)
+    proposal = json.dumps({"action":"save" if proposed else "remove", "settings":proposed}) if deadline and (proposed or body.removal) else None
     if settings is None:
         db.execute("DELETE FROM boundary_rules" + where, key)
     else:
-        db.execute("""INSERT INTO boundary_rules (profile,category,settings,revision,unlock_at)
-            VALUES (%s,%s,%s,%s,%s) ON CONFLICT (profile,category) DO UPDATE SET
-            settings=excluded.settings,revision=excluded.revision,unlock_at=excluded.unlock_at""",
-            (*key, json.dumps(settings), now.isoformat(), deadline))
+        db.execute("""INSERT INTO boundary_rules (profile,category,settings,revision,unlock_at,proposal)
+            VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (profile,category) DO UPDATE SET
+            settings=excluded.settings,revision=excluded.revision,unlock_at=excluded.unlock_at,proposal=excluded.proposal""",
+            (*key, json.dumps(settings), now.isoformat(), deadline, proposal))
     db.execute("INSERT INTO boundary_events (happened,profile,category,action) VALUES (%s,%s,%s,%s)",
                (now.isoformat(), *key, body.action))
     db.execute("DELETE FROM boundary_events WHERE id IN (SELECT id FROM boundary_events ORDER BY id DESC OFFSET 20)")

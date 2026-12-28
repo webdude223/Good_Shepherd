@@ -9,6 +9,7 @@ import gateway
 import incidents
 import activity
 import delegation
+import dashboard_sessions
 import resources
 import protection
 import personal
@@ -158,6 +159,7 @@ def recent(request: Request):
 
 
 class Change(BaseModel):
+    preview: StrictBool = False
     kind: str = Field(max_length=12)
     target: str = Field(default="", max_length=253)
     enabled: StrictBool
@@ -169,14 +171,16 @@ def update(body: Change, request: Request):
         raise guard.Error(403,"Use Adult filter in the server console.")
     call = connection(request)
     call("status")
+    if not body.preview:
+        with database() as db:
+            activity.log(db, "admin", f"DNS {body.kind} change requested")
     with database() as db:
-        activity.log(db, "admin", f"DNS {body.kind} change requested")
-    with database() as db:
-        if body.kind in ("allow","block"):
-            protected=db.execute("SELECT domains FROM protection FOR UPDATE").fetchone()["domains"]
-            if any(body.target==d or body.target.endswith("."+d) or d.endswith("."+body.target) for d in protected):
-                raise guard.Error(409,"Review this website in the adult filter blocklist first.")
-        guard.change(call, body.kind, body.target, body.enabled)
+        protected = ()
+        if body.kind in ("allow", "block"):
+            protected = db.execute("SELECT domains FROM protection FOR UPDATE").fetchone()["domains"]
+        review = guard.change(call, body.kind, body.target, body.enabled, protected, body.preview)
+        if body.preview:
+            return review
     with database() as db:
         activity.log(db, "admin", f"DNS {body.kind} change verified")
     return {"verified": True}
@@ -257,12 +261,14 @@ class Policy(BaseModel):
     end: int = Field(ge=0, le=1439)
     minutes: int = Field(ge=0, le=1440)
     cooldown: Literal[0, 1, 15, 60, 1440]
+    domains: list[str] = Field(default_factory=list, max_length=100)
 
 
 class BoundaryChange(BaseModel):
+    removal: StrictBool = False
     action: Literal["save", "request", "cancel", "remove"]
-    profile: Literal["Trusted", "Guest", "IoT", "Restricted"]
-    category: Literal["Social media", "Adult content", "Gambling", "Gaming", "Streaming"]
+    profile: Literal["Trusted", "Guest", "IoT", "Restricted", "All"]
+    category: str = Field(pattern=r"^(Social media|Adult content|Gambling|Gaming|Streaming|Messaging|YouTube|Shopping|News|Entertainment|Custom: [A-Za-z0-9 _-]{1,48})$")
     revision: Optional[str] = Field(default=None, max_length=64)
     settings: Optional[Policy] = None
 
@@ -278,7 +284,10 @@ def get_boundaries(request: Request):
 def update_boundary(body: BoundaryChange, request: Request):
     connection(request)("status")
     policy = body.settings
-    if body.action == "save" and (
+    if policy and (any(not guard.domain_pattern.fullmatch(d) for d in policy.domains)
+                   or (body.category.startswith("Custom: ") and not policy.domains)):
+        raise guard.Error(400, "Include valid websites for this group.")
+    if (body.action == "save" or (body.action == "request" and policy)) and (
         not policy or (policy.mode == "scheduled" and policy.start == policy.end)
         or (policy.mode == "budget" and not policy.minutes)
     ):
@@ -295,6 +304,16 @@ def update_boundary(body: BoundaryChange, request: Request):
 @app.get("/boundaries.js", include_in_schema=False)
 def boundaries_script():
     return FileResponse(Path(__file__).with_name("boundaries.js"))
+
+
+@app.get("/guard/recent")
+def recent_sample(request: Request):
+    call = connection(request)
+    with database() as db:
+        if not db.execute("SELECT active FROM household").fetchone()["active"]:
+            raise guard.Error(409, "Monitoring is paused.")
+        devices = inventory.inventory(db, "list")
+    return monitor.collect(call, devices)
 
 
 @app.get("/guard/monitor")
@@ -561,7 +580,11 @@ async def database_error(request, exc):
 
 @app.get("/server", include_in_schema=False)
 def console():
-    return FileResponse(Path(__file__).with_name("console.html"))
+    path = Path(__file__).with_name("console.html")
+    if os.getenv("DS_LOCAL_PREVIEW") == "1":
+        html = path.read_text().replace('<body class="sanctuary">', '<body class="sanctuary" data-local-preview>')
+        return Response(html, media_type="text/html")
+    return FileResponse(path)
 
 
 app.mount("/sanctuary", StaticFiles(directory=Path(__file__).with_name("sanctuary")), name="sanctuary")
@@ -570,6 +593,55 @@ app.mount("/sanctuary", StaticFiles(directory=Path(__file__).with_name("sanctuar
 @app.get("/server/{asset}", include_in_schema=False)
 def console_asset(asset: Literal["console.js","console.css","home.js","land.json","map.js","family.js","visuals.js","interactions.js","controls.js","brands.js"]):
     return FileResponse(Path(__file__).with_name(asset))
+
+
+class SessionPreferences(BaseModel):
+    idle: Literal[1, 5, 15, 30, 60]
+
+
+class SessionUpdate(BaseModel):
+    idle: Literal[1, 5, 15, 30, 60] | None = None
+    pin: str | None = Field(default=None, pattern=r"^([0-9]{6})?$", repr=False)
+
+
+class LockTicket(BaseModel):
+    ticket: str = Field(min_length=43, max_length=43, repr=False)
+
+
+class UnlockTicket(LockTicket):
+    pin: str = Field(pattern=r"^[0-9]{6}$", repr=False)
+
+
+@app.post("/owner/session/preview")
+def preview_session(request: Request):
+    # Only enabled on a development Mac with the API published to loopback.
+    if (os.getenv("DS_LOCAL_PREVIEW") != "1"
+            or request.headers.get("host") != "127.0.0.1:8100"
+            or request.headers.get("origin") != "http://127.0.0.1:8100"
+            or request.headers.get("sec-fetch-site") != "same-origin"):
+        raise guard.Error(403, "Local preview is unavailable.")
+    return dashboard_sessions.create(60)
+
+
+@app.post("/owner/session/start")
+def start_session(body: SessionPreferences, request: Request):
+    delegation.authorize(request, "owner", key_only=True)
+    return dashboard_sessions.create(body.idle)
+
+
+@app.post("/owner/session/update")
+def update_session(body: SessionUpdate, request: Request):
+    return dashboard_sessions.update(request, body.idle, body.pin)
+
+
+@app.post("/owner/session/{action}")
+def end_session(action: Literal["lock", "logout"], body: LockTicket):
+    return dashboard_sessions.end(body.ticket, action == "logout")
+
+
+@app.post("/owner/unlock")
+def unlock_session(body: UnlockTicket):
+    return dashboard_sessions.unlock(body.ticket, body.pin)
 
 
 class Instruction(BaseModel):
@@ -603,7 +675,7 @@ PAGE_HELP = {
     "advanced":"Advanced tools include custom rules, device profiles and detailed DNS monitoring. Use Back to Good Shepherd to return.",
     "vpn":"World locations are examples. Start and Stop only affect the test between two programs on the server Mac. The local test does not route your browsing through a VPN. Speed test measures the server’s internet connection.",
     "adult":"Protection blocks known adult sites. Saved partners are notified after a confirmed change. The unlock window limits when you can turn it off. Practice sends nothing.",
-    "boundaries":"Move websites into Included, save, turn on the group and apply to AdGuard. Follow rules restores the group switches. Automatic hours are a preview.",
+    "boundaries":"Choose a group, select websites and turn its switch on. Save settings asks you to confirm before applying the manual pause through AdGuard. Follow schedule uses individual switches. Automatic hours and internet blackout are previews.",
     "assistant":"Ask me about your network. I can propose changes, but you decide whether to approve them.",
     "log":"The AI log shows previous answers and decisions.",
     "approvals":"Review proposed changes here. Approve only the changes you want.",
@@ -804,6 +876,44 @@ def filter_status(request: Request):
         return protection.current(db,call)[1]
 
 
+class DeliveryTest(BaseModel):
+    index: int = Field(ge=0, le=11)
+    channel: str = Field(pattern="^(email|phone)$")
+    revision: int
+    confirm: StrictBool
+
+
+@app.post("/owner/filter/test-message")
+def test_message(body: DeliveryTest, request: Request):
+    delegation.authorize(request, "owner")
+    with database() as db:
+        row = db.execute("SELECT revision,people FROM protection").fetchone()
+        if row["revision"] != body.revision or body.index >= len(row["people"]):
+            raise guard.Error(409, "Contacts changed. Reopen safeguards and try again.")
+        person = row["people"][body.index]
+        owner = db.execute("SELECT profile->>'name' AS name FROM household").fetchone()
+    recipient = person.get(body.channel)
+    if not recipient:
+        raise guard.Error(400, "Choose a saved delivery method.")
+    greeting = "Hi " + person["name"] if person.get("name") else "Hello"
+    name = owner and owner["name"]
+    partner = name if name and name != "Owner" else "Your accountability partner"
+    message = (f"{greeting}, this is Good Shepherd. {partner} is testing adult filter notifications. "
+               "No settings changed. Please let them know you received this test.")
+    ready = protection.channels()[body.channel]
+    if not body.confirm:
+        return dict(message=message, ready=ready)
+    if not ready:
+        raise guard.Error(409, "This delivery method is not configured.")
+    if not cache.set("filter:delivery-test", "1", nx=True, ex=30):
+        raise guard.Error(429, "Wait 30 seconds between tests.")
+    try:
+        protection.send(dict(channel=body.channel, recipient=recipient, message=message))
+    except Exception:
+        raise guard.Error(502, "Could not confirm delivery. Check with your partner before retrying.") from None
+    return dict(accepted=True)
+
+
 class AddressLookup(BaseModel):
     address: str = Field(min_length=3,max_length=250,repr=False)
 
@@ -910,6 +1020,8 @@ def device_history(device: UUID, request: Request):
 
 
 class Limits(BaseModel):
+    volume: StrictBool | None = None
+    repeated: StrictBool | None = None
     burst: int = Field(ge=1,le=500)
     blocks: int = Field(ge=1,le=500)
     unknown: StrictBool
@@ -919,8 +1031,9 @@ class Limits(BaseModel):
 def save_limits(body: Limits, request: Request):
     delegation.authorize(request,"owner")
     with database() as db:
-        db.execute("UPDATE shepherd_settings SET burst=%s,blocks=%s,unknown=%s",
-                   (body.burst,body.blocks,body.unknown))
+        db.execute("""UPDATE shepherd_settings SET burst=%s,blocks=%s,unknown=%s,
+                   volume=coalesce(%s,volume), repeated=coalesce(%s,repeated)""",
+                   (body.burst,body.blocks,body.unknown,body.volume,body.repeated))
         activity.log(db,"admin","Changed Good Shepherd alert settings")
     return {"saved":True}
 
@@ -1093,9 +1206,6 @@ def boundary_blocks(request: Request, revision: Optional[int] = None):
             raise guard.Error(409,"Your choices changed. Refresh and review them.")
         groups = current["groups"]
         domains = set()
-        if current["override"] == "block":
-            groups = personal.GROUPS
-            domains.update(r["host"] for r in db.execute("SELECT host FROM site_schedules").fetchall())
         if current["override"] != "allow":
             for group in groups:
                 domains.update(current["selected"].get(group, personal.catalog(current["custom"])[group]))

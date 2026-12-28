@@ -26,7 +26,7 @@ async function api(path, body, extra = {}) {
   });
   const data = await response.json();
   if (session !== token) throw Error('Session changed.');
-  if (response.status === 401 && path !== 'adguard' && !path.startsWith('blocks') && !path.startsWith('filter') && !byId('workspace').hidden) location.reload();
+  if (response.status === 401 && path !== 'adguard' && !path.startsWith('blocks') && !path.startsWith('filter') && !byId('workspace').hidden) lockDashboard();
   if (!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : 'Check the request and retry.');
   return data;
 }
@@ -63,7 +63,7 @@ function showPage(name) {
   page = name;
   updateContext();
   byId('menu').hidden = true;
-  byId('avatar').setAttribute('aria-expanded','false');
+
   set('domains','');
   byId('requests').textContent = 'Show latest 25';
   byId('connect').hidden = true;
@@ -122,6 +122,7 @@ function renderSystem(data) {
 
 function renderHistory(history) {
   for (const id of ['alerts','queue','network','inventory','badge','sampling']) set(id,'');
+  history=sortNotifications(history);
   inboxState(history);
   if (!Array.isArray(history?.alerts) || !Array.isArray(history?.approvals) || !Array.isArray(history?.devices)) {
     set('alertCount','Alerts unavailable');
@@ -147,6 +148,8 @@ function renderHistory(history) {
   if (!alerts.length) set('alerts','No open alerts.');
   for (const alert of alerts) {
     const line = row('alerts',alert.message,timestamp(alert.happened) + (alert.acknowledged ? ' · Acknowledged' : ''));
+    line.prepend(element('b',alertLevel(alert),'chip level'+alertLevel(alert)));
+    action(line,'Dismiss',()=>dismissNotice(alert));
     action(line,'View details',()=>showPage(alert.kind==='service'?'server':'activity'));
     for (const decision of alert.acknowledged ? ['resolve'] : ['acknowledge','resolve']) {
       action(line,decision === 'resolve' ? 'Resolve' : 'Acknowledge',async () => {
@@ -164,13 +167,7 @@ function renderHistory(history) {
     panel.append(element('small',request.actor + ' · Expires ' + timestamp(request.expires)),
       element('div',request.preview,'preview'));
     const buttons = element('div','','line');
-    for (const decision of ['cancel','approve']) {
-      action(buttons,decision === 'approve' ? 'Approve & save' : 'Cancel',async () => {
-        const result = await api('review/' + request.id,{decision});
-        await refresh();
-        set('notice',result.result.answer);
-      });
-    }
+    buttons.append(vBtn('Decline',()=>decideProposal(request,'cancel')),vBtn('Review change',()=>reviewProposal(request),'primary'));
     panel.append(buttons);
     byId('queue').append(panel);
   }
@@ -204,12 +201,13 @@ async function refresh() {
       const first = !byId('login').hidden;
       byId('login').hidden = true;
       byId('workspace').hidden = !byId('profilePanel').hidden;
-      byId('logout').hidden=false;
+      byId('logout').hidden=localPreview;
       if (first) {
         startHome();
         await loadHousehold();
         if(ticket !== sequence)return;
         loadStats(true);
+        if(!openLegacyTarget())firstVisit();
       }
       if (page === 'overview') {
         checkFilter();
@@ -227,7 +225,7 @@ async function ask(instruction) {
   byId('ask').inert = true;
   const context = activeContext();
   const log = byId('answer');
-  const reply = element('div','Checking…','reply');
+  const reply = element('div','Checking…','reply');reply.prepend(dog('thinking'));
   log.append(element('div',instruction,'question'),reply);
   log.scrollTop = log.scrollHeight;
   byId('question').value = '';
@@ -236,6 +234,7 @@ async function ask(instruction) {
     reply.textContent = response.result.answer;
     if (response.result.explanation) reply.append(element('p',response.result.explanation));
     log.scrollTop = log.scrollHeight;
+    assistantEvidence(reply,response,instruction);
     if (response.status === 'pending') {
       await refresh();
       if (drawer.hidden && page === 'assistant') subPage('approvals');
@@ -252,13 +251,6 @@ async function ask(instruction) {
   }
 }
 
-byId('signin').onsubmit = event => {
-  event.preventDefault();
-  token = byId('key').value.trim();
-  byId('key').value = '';
-  refresh();
-};
-byId('logout').onclick = () => location.reload();
 byId('day').value = new Date().toISOString().slice(0,10);
 byId('filters').onsubmit = event => { event.preventDefault(); offset = 0; refresh(); };
 byId('prev').onclick = () => { offset = Math.max(0,offset-50); refresh(); };

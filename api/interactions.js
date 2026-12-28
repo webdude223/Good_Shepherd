@@ -76,13 +76,15 @@ document.addEventListener('keydown',event=>{
 });
 
 function groupSites(name) {
-  return household.selected?.[name] ?? household.catalog[name];
+  const source=groupDraft||household;
+  return source.selected?.[name] ?? source.catalog[name];
 }
-function chooseSites(name,sites) {
+function chooseSites(name,sites,enable=false) {
   const chosen=new Set(groupSites(name));
-  const custom=[...(household.custom||[])];
+  const source=groupDraft||household;
+  const custom=[...(source.custom||[])];
   sites=sites.slice();
-  const revision=household.revision;
+
   const grid=element('div','','siteGrid');
   const save=element('button','Save choices','primary');
   const message=element('p','');
@@ -99,7 +101,8 @@ function chooseSites(name,sites) {
         const mark=siteBrand(domain,type);
         const copy=element('span',label);
         copy.append(element('small',domain));
-        tile.append(mark,copy,element('b',included?'←':'→'));
+        if(included)tile.append(element('b','←'),mark,copy);
+        else tile.append(mark,copy,element('b','→'));
         tile.onclick=()=>{
           if (included) chosen.delete(domain); else chosen.add(domain);
           render();
@@ -111,7 +114,7 @@ function chooseSites(name,sites) {
       if (column.children.length===1) column.append(element('p','No sites here'));
       grid.append(column);
     }
-    message.textContent=chosen.size+' of '+sites.length+' included. '+(!chosen.size?'Saving will turn this group off.':'Sync with AdGuard after saving to change live rules.');
+    message.textContent=chosen.size+' of '+sites.length+' included. '+(!chosen.size?'Saving will turn this group off.':'Use Save settings on Website groups to apply your choices.');
   };
   render();
   openStory(name,grid,['Select a site to move it between columns. Other rules may still block it.']);
@@ -137,19 +140,13 @@ function chooseSites(name,sites) {
   close.onclick=()=>byId('story').close();
   buttons.append(close,save);
   byId('scene').append(buttons);
-  save.onclick=async()=>{
-    save.disabled=true;
-    grid.inert=true;
-    try {
-      const groups=household.groups.filter(group=>group!==name || chosen.size);
-      await api('switches',{revision,groups,custom,override:household.override,selected:{...household.selected,[name]:[...chosen]}});
-      await schedules();
-      if (save.isConnected) byId('story').close();
-    } catch(error) {
-      message.textContent=error.message;
-      save.disabled=false;
-      grid.inert=false;
-    }
+  save.onclick=()=>{
+    if(source!==(groupDraft||household)){message.textContent='Settings changed. Close and reopen this list.';return;}
+    const override=enable?'normal':source.override;
+    const groups=source.groups.filter(group=>group!==name || chosen.size);
+    if(enable&&chosen.size&&!groups.includes(name))groups.push(name);
+    editGroups({override,groups,custom,catalog:{...source.catalog,[name]:sites},selected:{...source.selected,[name]:[...chosen]}});
+    byId('story').close();focusGroup(name);
   };
 }
 
@@ -243,54 +240,6 @@ function vpnComparison() {
   return vector('0 0 720 426','From the provider’s view a router VPN hides the destination inside the tunnel. The face reappears at the VPN server.',body);
 }
 
-function guidePicture(i) {
-  const mint='#77e5c1',gold='#ffc487',red='#ff969d';
-  const line=(d,color=mint,w=3)=>`<path d="${d}" stroke="${color}" stroke-width="${w}" stroke-linecap="round"/>`;
-  let art='';
-  switch(i) {
-    case 0:
-      art=panel(50,15,500,166)+caption(300,47,'Address book')+line('M75 62H525','#45717d',1)+
-        panel(67,72,466,44,'#19524c')+caption(185,101,'example.org',mint,20)+caption(424,101,'192.0.2.10',mint,20)+
-        caption(185,150,'example.net','#9bb4bc')+caption(424,150,'192.0.2.23','#9bb4bc')+line('M285 94H320l-7 -6M320 94l-7 6');break;
-    case 1:
-      art=panel(35,12,530,172)+panel(48,24,504,29,'#264554')+caption(300,45,'example.org')+
-        panel(50,66,288,104,'#20574d')+caption(194,125,'Article loaded',mint,22)+
-        panel(354,66,195,104,'#482331')+icon('stop',451,99,34,red)+caption(451,148,'Ad blocked',red);break;
-    case 2:
-      art='<path d="M165 82L300 8 435 82V177H165Z" fill="#1a3946"/>'+panel(242,78,116,99,'#0b1924')+icon('mail',300,135,47)+
-        panel(227,43,146,34,'#2c665d')+caption(300,66,'192.0.2.10')+icon('pin',400,104,40,gold);break;
-    case 3:
-      art=wire('M60 94H540')+panel(130,54,340,80,'#19564e')+
-        line('M140 54H460M140 134H460',mint,4)+icon('lock',300,93,44)+icon('router',60,94,52)+icon('server',540,94,52)+
-        caption(300,31,'Encrypted section')+caption(300,171,'Observers can see the tunnel, not what’s inside.',mint);break;
-    case 4:
-      for (const [y,n,label] of [[48,2,'10 Mbps'],[130,10,'50 Mbps']]) {
-        art+=caption(89,y+6,label)+panel(165,y-26,378,52);
-        for(let j=0;j<n;j++) art+=panel(176+36*j,y-16,30,32,mint);
-      }
-      art+=caption(324,183,'Data carried in one second','#b5cbd3',15);break;
-    case 5:
-      art=icon('pc',65,95,54)+icon('server',535,95,54)+line('M105 79Q300-20 495 79l-14-16M495 79l-22 0')+
-        line('M495 111Q300 210 105 111l14 16M105 111h22',gold)+caption(300,24,'Question · 12 ms')+caption(300,183,'Answer · 12 ms')+caption(300,103,'24 ms total',mint,24);break;
-    case 6:
-      art='<path d="M93 86L300 8 507 86V176H93Z" fill="#152f3e"/>'+icon('router',300,70,48)+wire('M177 123L300 70 423 123')+icon('tv',157,127,45)+
-        '<rect x="395" y="88" width="55" height="76" rx="5" stroke="#77e5c1" stroke-width="3"/>'+line('M395 118H450M403 128v11')+caption(300,150,'Home Wi-Fi');break;
-    case 7:
-      art=panel(190,10,220,172)+caption(300,41,'One computer')+['AdGuard','AI Admin','Dashboard'].map((label,j)=>panel(210,52+j*41,180,34,'#226256')+caption(300,75+j*41,label)).join('')+
-        icon('pc',92,96,62)+icon('phone',504,96,52)+wire('M130 96H190M410 96H469');break;
-    case 8:
-      art=panel(32,15,251,158)+panel(317,15,251,158)+caption(157,51,'Practice')+caption(442,51,'Real settings')+
-        panel(105,74,102,42,'#177960')+panel(390,74,102,42,'#b64e60')+
-        '<circle cx="185" cy="95" r="16" fill="white"/><circle cx="411" cy="95" r="16" fill="white"/>'+
-        caption(157,149,'On in example',mint)+caption(442,149,'Still off',red);break;
-    case 9:
-      art=panel(139,10,322,174)+['On','Needs attention','Off'].map((label,j)=>{
-        const color=[mint,gold,red][j];
-        return `<circle cx="187" cy="${46+j*50}" r="13" fill="${color}"/>`+caption(327,52+j*50,label,color,19);
-      }).join('');break;
-  }
-  return vector('0 0 600 194',Object.keys(guide)[i],art);
-}
 function sampleScene(key) {
   if (key==='limits') return boundaryArt();
   if (key==='ai') return vector('0 0 600 180','Sample conversation',panel(221,13,363,55,'#235c52')+

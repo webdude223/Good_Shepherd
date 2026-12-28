@@ -214,11 +214,6 @@ progress {width:100%;height:7px;accent-color:var(--mint)}
 #story form,#prompt form:has(#yes[hidden]) {justify-content:flex-end}
 #story form button {min-width:106px}
 #scene>.art,.illustration,#historyPlot {background:#09161f;padding:14px;border-radius:14px}
-#terms summary {display:flex;gap:15px;align-items:center;padding:16px 0;border-top:1px solid var(--line)}
-#terms summary .art {width:32px;flex:none}
-#terms summary p {margin:3px 0 0}
-#terms summary::after {content:"+";margin-left:auto;font-size:22px}
-#terms details[open] summary::after {content:"−"}
 .illustration .art {max-width:530px;margin:auto}
 .illustration p {text-align:center;margin:4px 0}
 .siteGrid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
@@ -259,7 +254,7 @@ select {background:#152932;border:1px solid #365061;padding:8px;color:white;bord
 
 #prompt form.line {justify-content:center;gap:12px}
 #prompt form button {min-width:92px}
-#yes {color:#091d1c;background:var(--mint)}
+#yes {color:white;background:var(--solid,#1d634b)}
 #adguard .intro strong {display:block;font-size:18px;line-height:1.35;margin-bottom:8px;color:#ebfaf7}
 #adguard.guardOff {--mint:#ff969d;--line:#66323f}
 .guardOff .intro,.guardOff .appLink,.guardOff .intro button,.guardOff #sample,.guardOff #requests {background:#371d29;color:#ffc5ca;border-color:#c45462}
@@ -319,14 +314,6 @@ body.usingTool {overflow:hidden}
 @media(max-width:610px) {#story:has(.siteGrid) #scene>button {margin-right:0}}
 
 /* Inline help shares the action's outline, but has a separate click target. */
-.split {display:inline-flex;max-width:100%;vertical-align:middle;align-items:stretch}
-.split:has(> :first-child[hidden]) {display:none}
-.split>:first-child {border-radius:9px 0 0 9px;min-width:0;margin:0}
-.split>.infoButton {display:grid;place-items:center;padding:6px 9px;color:#b2d4d7;min-width:35px;border-radius:0 9px 9px 0;border-left:0;background:#1b3441}
-.split>.infoButton:hover {color:white;background:#286059}
-.infoButton .art {width:17px}
-.tools .split:first-of-type {margin-left:auto}
-#widgets .split {margin-top:auto;align-self:flex-start}
 #guardHint:not(:empty) {padding:10px 14px;background:#30251a;color:#ffcf88;border-radius:10px;margin-top:16px}
 #guardHint button {font-size:13px;margin-left:8px}
 #vpnPower[aria-busy=true] {opacity:1;cursor:progress}
@@ -339,11 +326,9 @@ body.usingTool {overflow:hidden}
 #drawer #answer {height:auto;flex:1;overflow:auto;min-height:65px}
 #drawer #ask {margin-top:15px;flex:none}
 #drawer #question {min-width:110px}
-#drawer .split {align-self:flex-start}
 #drawer #explainPage {font-size:14px}
 #drawer #openAdmin,#closeChat {margin:0;padding:7px;background:transparent;border-color:transparent}
 #drawer .art {width:24px}
-#drawer .infoButton .art {width:17px}
 #drawer .chips {display:flex}
 #drawer .chips button {font-size:12px}
 #accountName {cursor:pointer}
@@ -388,15 +373,11 @@ body.usingTool {overflow:hidden}
  #faces {grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
  #locks {padding:15px}
  #locks legend label {font-size:14px}
- .tools .split:first-of-type {margin-left:0}
  #drawer .chips {flex-wrap:wrap}
 }
 .siteGrid ~ form {margin-top:12px}
 .pinMap {width:100%;max-width:480px;border-radius:12px;background:#11202c}
 
-#helpBox {position:fixed;inset:auto;margin:0;background:#173444;color:#e8f8f6;padding:14px 17px;width:min(315px,calc(100vw - 20px));border:1px solid #49747c;border-radius:14px;box-shadow:0 9px 24px #020a1259;font:400 14px/1.5 system-ui;pointer-events:none}
-#helpBox:popover-open {animation:helpIn .14s ease-out}
-@keyframes helpIn {from{opacity:0;transform:translateY(-4px)}}
 #override {display:flex;min-width:0}
 #override button {margin:0;border-radius:0;flex:1;line-height:1.25}
 #override button:first-child {border-radius:9px 0 0 9px}
@@ -437,10 +418,6 @@ body:has(#workspace:not([hidden])) header .brand,body:has(#login:not([hidden])) 
 #railShade {position:fixed;inset:0;background:#020e1599;z-index:19;width:100%;border:none;border-radius:0}
 #railShade:focus {outline:none}
 #guide {color:#bfe7dc}
-#helpBox ul {padding-left:17px;margin:0}
-#helpBox li+li {margin-top:8px}
-.guardOff .split>.infoButton {color:#ffc5ca;background:#371d29;border-color:#c45462}
-.guardOff .split>.infoButton:hover {background:#5e2634}
 .lockHeading h2 {margin:0;flex:1}
 .lockHeading .slider {flex:none;display:flex;align-items:center;justify-content:flex-start}
 .lockHeading .slider:disabled {cursor:not-allowed}

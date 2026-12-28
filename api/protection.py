@@ -12,7 +12,7 @@ from base64 import b64encode
 from urllib.parse import urlencode
 from http.client import HTTPSConnection
 from typing import Literal
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from psycopg.types.json import Jsonb
 import guard
 import activity
@@ -25,6 +25,18 @@ class Contact(BaseModel):
     email: str = Field(default="", max_length=254)
     phone: str = Field(default="", max_length=16)
     photo: str = Field(default="", max_length=40000, pattern=r"^(data:image/jpeg;base64,[A-Za-z0-9+/]+=*)?$")
+
+    @field_validator("phone", mode="before")
+    @classmethod
+    def normalize_phone(cls, value):
+        if not isinstance(value, str):
+            return value
+        number = re.sub(r"[\s().-]", "", value)
+        if re.fullmatch(r"\d{10}", number, re.ASCII):
+            return "+1" + number
+        if re.fullmatch(r"1\d{10}", number, re.ASCII):
+            return "+" + number
+        return number
 
     @model_validator(mode="after")
     def check(self):
@@ -41,13 +53,14 @@ class Settings(BaseModel):
     revision: int
     start: int = Field(ge=0,le=1439)
     end: int = Field(ge=0,le=1439)
+    # Accept existing larger lists for removal or updates to other preferences.
     people: list[Contact] = Field(max_length=12)
     selection: dict[Literal["timed","geo","hasPartner","notifyPartners"],bool] | None = None
     days: list[int] | None = Field(default=None,min_length=1,max_length=7)
     location: str | None = Field(default=None,max_length=250)
     lat: float | None = Field(default=None,ge=-90,le=90)
     lon: float | None = Field(default=None,ge=-180,le=180)
-    password: str | None = Field(default=None,min_length=10,max_length=128,repr=False)
+    password: str | None = Field(default=None,min_length=1,max_length=128,repr=False)
 
 
 class Safeguards(BaseModel):
@@ -85,6 +98,7 @@ def initialize(db):
     db.execute("""CREATE TABLE IF NOT EXISTS deliveries (
         id BIGSERIAL PRIMARY KEY, channel TEXT, recipient TEXT, enabled BOOLEAN,
         created TIMESTAMPTZ DEFAULT now(), due TIMESTAMPTZ DEFAULT now(), attempts INT DEFAULT 0)""")
+    db.execute("ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS message TEXT")
 
 
 def channels():
@@ -125,6 +139,12 @@ def configure(db, call, body):
     if body.start == body.end:
         raise guard.Error(400,"Choose different start and end times.")
     people = [person.model_dump() for person in body.people]
+    if len(people) > 5:
+        remaining = state["people"].copy()
+        for person in people:
+            if person not in remaining:
+                raise guard.Error(400,"Choose up to five accountability contacts.")
+            remaining.remove(person)
     if state["enabled"] and (body.start != state["start"] or body.end != state["end"]
                              or people[:len(state["people"])] != state["people"]):
         raise guard.Error(409,"Time settings and existing contacts are locked while filtering is on.")
@@ -146,6 +166,8 @@ def configure(db, call, body):
             raise guard.Error(400,"Choose a complete location.")
         preferences.update(geo=bool(body.location.strip()),location=body.location.strip(),lat=body.lat,lon=body.lon)
     if body.password:
+        if not body.password.strip():
+            raise guard.Error(400,"Enter a word for your partner password.")
         preferences["hasPartner"]=True
         db.execute("UPDATE protection SET pending_hash=%s",(password_hash(body.password),))
     db.execute("UPDATE protection SET preferences=%s",(Jsonb(preferences),))
@@ -184,7 +206,7 @@ def change(db, call, body):
             secret=None
             if settings.partner:
                 secret=row["pending_hash"]
-                if not secret and len(body.password)>=10:
+                if not secret and body.password.strip():
                     secret=password_hash(body.password)
                 if not secret:
                     raise guard.Error(400,"Set a partner password on the dashboard first.")
@@ -200,11 +222,15 @@ def change(db, call, body):
         db.execute("UPDATE protection SET partner_hash=NULL")
     guard.change(call,"adult","",body.enabled)
     db.execute("UPDATE protection SET challenge=NULL,revision=revision+1")
-    for person in state["people"] if options.get("notify",True) else []:
-        for key in ("email","phone"):
-            if person[key]:
-                db.execute("INSERT INTO deliveries(channel,recipient,enabled) VALUES (%s,%s,%s)",
-                           (key,person[key],body.enabled))
+    if state["people"] and options.get("notify", True):
+        # Snapshot names at confirmation time. Retries must not use a later profile.
+        profile = db.execute("SELECT profile->>'name' AS name FROM household").fetchone()
+        for person in state["people"]:
+            text = notification_text(person.get("name"), profile["name"] if profile else None, body.enabled)
+            for key in ("email", "phone"):
+                if person[key]:
+                    db.execute("INSERT INTO deliveries(channel,recipient,enabled,message) VALUES (%s,%s,%s,%s)",
+                               (key, person[key], body.enabled, text))
     activity.log(db,"admin","Adult content filter turned " + ("on" if body.enabled else "off"))
     return {"verified":True}
 
@@ -244,11 +270,21 @@ def edit_domain(db,call,domain,remove):
         activity.log(db,"admin","Updated the adult filter blocklist")
 
 
+def notification_text(name, owner, enabled):
+    name = " ".join((name or "").split())
+    owner = " ".join((owner or "").split())
+    greeting = f"Hi {name}" if name else "Hi"
+    partner = f" {owner}" if owner and owner != "Owner" else ""
+    action = "on" if enabled else "off"
+    return (f"{greeting}, this is Good Shepherd. This is a notification that your accountability "
+            f"partner{partner} has turned {action} their adult content filter.")
+
+
 def send(row):
-    text = "Digital Sovereignty: Adult content filtering was turned " + ("on." if row["enabled"] else "off.")
+    text = row.get("message") or notification_text(None, None, row["enabled"])
     if row["channel"] == "email":
         message = EmailMessage()
-        message["Subject"] = "Digital Sovereignty · Filter update"
+        message["Subject"] = "Good Shepherd · Filter update"
         message["From"] = os.environ["DS_SMTP_FROM"]
         message["To"] = row["recipient"]
         message.set_content(text)

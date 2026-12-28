@@ -4,7 +4,7 @@ let demoDevices = false;
 let profileLoaded = false;
 let adultActive = false;
 let guardOn;
-let statsRequest = 0;
+let statsRequest = 0, changingGuard=false;
 let testing = false;
 
 function light(pageName,state,description) {
@@ -25,18 +25,7 @@ function openAccount() {
   viewAccount(true);
 }
 byId('editProfile').onclick = openAccount;
-byId('signOut').onclick = () => location.reload();
-byId('avatar').onclick = () => {
-  const menu = byId('menu');
-  menu.hidden = !menu.hidden;
-  byId('avatar').setAttribute('aria-expanded',String(!menu.hidden));
-};
-document.addEventListener('click',event=>{
-  if (!event.target.closest('#account')) {
-    byId('menu').hidden = true;
-    byId('avatar').setAttribute('aria-expanded','false');
-  }
-});
+
 async function portrait(file) {
   if (file.size > 5000000) throw Error('Choose a photo under 5 MB.');
   const image = await createImageBitmap(file);
@@ -51,13 +40,12 @@ async function loadHousehold() {
   household = await api('household');
   const {profile,active,groups,override,sites} = household;
   light('shepherd',active ? 'on' : 'off','Device activity recording');
-  set('devicePower',active ? '⏻ Pause monitoring' : '⏻ Start monitoring');
-  const configured = override === 'block' || (override !== 'allow' && (groups.length || sites));
+  byId('devicePower').replaceChildren(active?'Pause monitoring':'Start monitoring',glyph(active?'pause':'play'));
+  const configured = override !== 'allow' && (groups.length || (override === 'normal' && sites));
   light('boundaries',configured ? 'attention' : 'off',configured ? 'Preview only · enforcement pending' : 'No active restrictions');
   if (page !== 'boundaries') verifyBlocks();
   if (!profileLoaded) initializeProfile(profile);
   showProfile(profile);
-  set('practicePeople','');
 }
 byId('devicePower').onclick = async ()=>{
   if (!household) return;
@@ -66,19 +54,6 @@ byId('devicePower').onclick = async ()=>{
     await loadHousehold();
     set('notice',household.active ? 'Device activity recording resumed.' : 'New device records and DNS alerts paused. Existing history is still available.');
   } catch (error) { handleError(error); }
-};
-
-const guide = {
-  'DNS activity':'Your phone asks where to find a website. DNS looks up the address. Apps make these requests in the background too.',
-  'Blocked request':'A filter stopped an address lookup. One page can make many requests, so this isn’t a count of pages visited.',
-  'IP address':'An address that helps the network find a device. It can change or be shared.',
-  'VPN':'A private tunnel to a server. Only traffic sent through the tunnel gets that protection.',
-  'Mbps':'How much data moves each second. Higher numbers mean faster transfers. Download is what you receive. Upload is what you send.',
-  'Round trip':'The time it takes a message to reach the other end and come back. Fewer milliseconds means less delay.',
-  'Internet of Things':'Connected objects like smart TVs, printers and automatic feeders.',
-  'Server':'The computer running Good Shepherd and its tools. Here it’s your Mac.',
-  'Simulation':'A safe way to try a setting without changing how your devices connect.',
-  'Status lights':'Green means on. Yellow means a check, sign-in or setup is needed. Red means off.'
 };
 
 byId('guide').onclick = () => showPage('help');
@@ -91,42 +66,17 @@ function terminal(on,ready,count,protectedDNS) {
     element('span','> PARTNER PASSWORD . ' + (on && filter.partner?'REQUIRED':'OFF'),on && filter.partner?'ok':'off'),
     element('span','> ACCOUNTABILITY ... ' + (!count ? 'NO CONTACTS' : !ready ? 'SETUP NEEDED' : active ? 'CONFIGURED ✓' : 'FILTER OFF'),
       !on || !count ? 'off' : active && ready ? 'ok' : 'warn'),
-    element('span','> LOCATION LOCK .... MOBILE PENDING','warn'));
+    element('span','> LOCATION LOCK .... '+(filter.preferences?.location?'SET · PREVIEW ONLY':'NOT SET'),'warn'));
   byId('filterState').className = !on ? 'off' : active ? 'ok' : 'warn';
 }
-function confirmationBeeps(dialog) {
-  if (!window.AudioContext) return;
-  const audio = new AudioContext();
-  dialog.addEventListener('close', () => audio.close(), {once:true});
-  for (const delay of [0, .34, .68]) {
-    const start = audio.currentTime + delay;
-    const pulse = audio.createOscillator();
-    const volume = audio.createGain();
-    pulse.frequency.value = 610;
-    volume.gain.setValueAtTime(0,start);
-    volume.gain.linearRampToValueAtTime(.035,start+.008);
-    volume.gain.linearRampToValueAtTime(0,start+.08);
-    pulse.connect(volume).connect(audio.destination);
-    pulse.start(start);
-    pulse.stop(start+.08);
-  }
+function protectionButton(){
+  const button=byId('guardPower');
+  button.disabled=changingGuard||typeof guardOn!=='boolean';
+  button.setAttribute('aria-busy',String(changingGuard));
+  button.replaceChildren(changingGuard?'Saving…':guardOn==null?'Unavailable':guardOn?'Pause blocking':'Resume blocking',glyph(guardOn?'pause':'play'));
 }
-
-async function celebrate(practice) {
-  const dialog = byId('sequence');
-  const steps = byId('steps');
-  steps.replaceChildren();
-  dialog.showModal();
-  try { confirmationBeeps(dialog); } catch { /* Visual feedback remains available. */ }
-  const lines = practice ? ['PRACTICE MODE','FILTER ON · SIMULATED','TIME LOCK · SIMULATED','NO MESSAGES SENT'] :
-    ['ADGUARD CONFIRMED ✓','FILTER ON ✓','SAFEGUARDS SAVED ✓','REVIEW NOTIFICATIONS BELOW'];
-  for (const line of lines) {
-    if (!dialog.open) return;
-    steps.append(element('span','> ' + line,'ok'));
-    await new Promise(resolve=>setTimeout(resolve,340));
-  }
-}
-async function loadStats(quiet) {
+async function loadStats(quiet,confirmChange=false) {
+  if(changingGuard&&!confirmChange)return;
   const request = ++statsRequest;
   try {
     const data = await guardRead('status',quiet);
@@ -143,22 +93,25 @@ async function loadStats(quiet) {
     set('adultTitle',data.controls.adult === false ? 'Filter off' : data.controls.adult && guardOn ? 'Filter on' : 'Check protection');
     if (['adguard','addresses'].includes(page)) byId('connect').hidden = true;
     byId('guardPower').setAttribute('aria-checked',String(guardOn === true));
-    set('guardLabel',guardOn === true ? 'Service enabled' : guardOn === false ? 'Service disabled' : 'Status unknown');
-    byId('guardPower').disabled = typeof guardOn !== 'boolean';
+    set('guardLabel',guardOn === true ? (data.filtering===false?'Rules are off':'Blocking is on') : guardOn === false ? 'Blocking is off' : 'Status unknown');
+    protectionButton();
     set('protection',guardOn ? 'Protection on' : guardOn === false ? 'Protection off' : 'Status unavailable');
     set('dnsTitle','Website requests');
     const count = data.stats.dns_queries?.length || 0;
     const caption = count && data.stats.time_units ? count + ' ' + data.stats.time_units + ' · AdGuard reporting period' : 'AdGuard reporting period';
     dnsDisplay('dnsStats',data.stats,caption);
     webReport(data,caption);
+    updateRuleControls(data);
   } catch (error) {
     if (request !== statsRequest) return;
     light('adguard','attention','Connect AdGuard to check protection');
     guardOn = null;
     byId('adguard').classList.remove('guardOff');
     webUnavailable();
+    updateRuleControls(null);
+    set('guardHint','');
     set('guardLabel','Connect to check status');
-    byId('guardPower').disabled = true;
+    protectionButton();
     set('protection','Waiting for AdGuard');
 
     byId('chartDemo').hidden = false;
@@ -169,20 +122,22 @@ async function loadStats(quiet) {
   }
 }
 byId('guardPower').onclick = async ()=>{
-  if (adultActive && guardOn) {
-    if (await promptChoice('Adult filter is on','AdGuard powers your adult filter. Turn that filter off using its safeguards first. Open the adult filter now?',false,'Open adult filter')) showPage('adult');
+  if(changingGuard||typeof guardOn!=='boolean')return;
+  if(adultActive&&guardOn){
+    guardMessage();
+    byId('guardHint').querySelector('button')?.focus();
     return;
   }
   const enabled = !guardOn;
-  if (!await promptChoice('Turn AdGuard ' + (enabled?'on':'off') + '?','This affects all devices using this DNS service. Turning it off pauses filtering for those devices.')) return;
-  byId('guardPower').disabled = true;
+  changingGuard=true;statsRequest++;protectionButton();
   try {
     set('guardHint','Waiting for AdGuard…');
     await api('adguard',{enabled},agh ? {'X-AdGuard':agh} : {});
-    await loadStats(false);
+    await loadStats(false,true);
   } catch (error) {
     set('guardHint',error.message);action(byId('guardHint'),'Retry',()=>byId('guardPower').click());
-    byId('guardPower').disabled = false;
+  } finally {
+    changingGuard=false;protectionButton();
   }
 };
 
@@ -243,17 +198,53 @@ byId('tunnelTest').onclick = ()=>speedTest('tunnel');
 
 function wouldBlock(host,scheduled) {
   if (household.override==='allow') return false;
-  if (household.override==='block') return true;
-  return scheduled || household.groups.some(group=>groupSites(group).some(domain=>host === domain || host.endsWith('.'+domain)));
+  return (household.override==='normal' && scheduled) || household.groups.some(group=>groupSites(group).some(domain=>host === domain || host.endsWith('.'+domain)));
 }
-async function saveSwitches(override,groups) {
-  try {
-    await api('switches',{override,groups,revision:household.revision});
-    await schedules();
-  } catch (error) { handleError(error); }
+let groupDraft=null, savingGroups=false;
+const groupSnapshot=({override,groups,custom,selected})=>JSON.stringify([override,groups,custom,selected]);
+function editGroups(changes){
+  if(!groupDraft){
+    const {groups,override,custom,selected,catalog,revision}=household;
+    groupDraft={groups,override,custom,selected,catalog,revision,base:groupSnapshot(household)};
+  }
+  groupDraft={...groupDraft,...changes};
+  renderSwitches();
+  updateDraft();
 }
-for (const button of document.querySelectorAll('[data-mode]')) {
-  button.onclick = () => saveSwitches(button.dataset.mode,household.groups);
+function focusGroup(name){
+  [...byId('common').querySelectorAll('.slider')].find(btn=>btn.dataset.group===name)?.focus();
+}
+function updateDraft(){
+  if(!groupDraft){
+    byId('cancelGroups').disabled=true;
+    return;
+  }
+  const {override,groups}=groupDraft;
+  const domains=new Set();
+  if(override!=='allow'){
+    for(const group of groups)
+      for(const site of groupSites(group))domains.add(site);
+  }
+  const selected=[...domains].sort();
+  if(pauseReport)pauseState({...pauseReport,selected,planned:selected.length,matches:false});
+  set('selectedTotal',selected.length);
+  set('draftLabel','Unsaved');
+  set('liveBlocks',pauseReport?'Unsaved changes · '+selected.length+' websites selected. Save settings to review and confirm.':'Unsaved changes. Connect AdGuard to save these choices.');
+  byId('cancelGroups').disabled=savingGroups;
+  byId('applyBlocks').disabled=savingGroups||!pauseReport;
+}
+byId('cancelGroups').onclick=()=>{
+  groupDraft=null;
+  renderSwitches();
+  verifyBlocks();
+};
+for(const button of document.querySelectorAll('[data-mode]')){
+  button.onclick=()=>{
+    const mode=button.dataset.mode;
+    const source=groupDraft||household;
+    if(!source)return;
+    editGroups({override:mode,...(mode==='block'&&source.override==='allow'?{groups:[]}: {})});
+  };
 }
 byId('chartDemo').onclick = ()=>previewStats('homeStats');
 function previewStats(id) {
@@ -270,6 +261,7 @@ function previewStats(id) {
 let blockCheck = 0;
 async function verifyBlocks(apply=false) {
   const ticket = ++blockCheck;
+  byId('reviewBtn').disabled=true;
   byId('confirmSync').disabled = true;
   const button = byId('applyBlocks');
   button.disabled = true;
@@ -281,43 +273,74 @@ async function verifyBlocks(apply=false) {
     const state = !result.matches || (result.count && !result.available) ? 'attention' : result.count ? 'on' : 'off';
     light('boundaries',state,'AdGuard manual website blocks');
     set('liveBlocks',result.count + ' manual blocks in AdGuard. ' +
-      (result.matches ? 'Your choices are saved.' : 'Sync to change this to ' + result.planned + '.') +
+      (result.matches ? 'Your choices are saved.' : 'Save settings to change this to ' + result.planned + '.') +
       (!result.available ? ' AdGuard filtering is off.' : ''));
     button.disabled = result.matches;
+    updateDraft();
   } catch (error) {
     if (ticket !== blockCheck) return;
     pauseState(null);
     light('boundaries','attention','Connect AdGuard to check website blocks');
-    set('liveBlocks','Connect through the AdGuard tab to check or apply your choices.');
+    set('liveBlocks',apply?'Could not verify the live rules. '+error.message:'Connect through Ads & trackers to check or apply your choices.');
     if (apply) handleError(error);
+    byId('cancelGroups').disabled=!groupDraft;
   }
 }
-byId('applyBlocks').onclick = async ()=>{
-  if (await promptChoice('Sync these blocks with AdGuard?', 'This replaces Good Shepherd’s manual rules for all devices using AdGuard. Other rules stay in place. ' + byId('liveBlocks').textContent)) await verifyBlocks(true);
+byId('applyBlocks').onclick=async()=>{
+  if(savingGroups||!pauseReport)return;
+  const draft=groupDraft, planned=pauseReport.planned;
+  if(!await promptChoice('Save website settings?', 'This will replace your manual pause with '+planned+' blocked websites for all devices using AdGuard. Other filters stay in place. Scheduled hours are a preview.',false,'Save settings'))return;
+  if(draft!==groupDraft||!pauseReport||planned!==pauseReport.planned)return;
+  savingGroups=true;
+  byId('boundaries').inert=byId('review').inert=true;
+  try{
+    if(draft){
+      const {revision,groups,override,selected,custom}=draft;
+      await api('switches',{revision,groups,override,selected,custom});
+      household={...household,groups,override,selected,custom,catalog:draft.catalog,revision:revision+1};
+      groupDraft=null;
+    }
+    await verifyBlocks(true);
+  }catch(error){
+    set('liveBlocks',error.message);
+    set('reviewStatus',error.message);
+  }finally{
+    savingGroups=false;
+    byId('boundaries').inert=byId('review').inert=false;
+  }
 };
-function renderSwitches() {
-  const {catalog,groups,override} = household;
-  verifyBlocks();
-  for (const button of document.querySelectorAll('[data-mode]')) button.setAttribute('aria-pressed',button.dataset.mode === override);
-  set('overrideInfo',{normal:'Using saved rules and individual switches.',block:'All scheduled websites and included group sites selected. Choose Follow rules to edit switches.',allow:'All manual blocks paused in this preview. Choose Follow rules to edit switches.'}[override]);
+function renderSwitches(){
+  // A saved schedule also advances the household revision. Only carry a draft
+  // forward when the stored website selections are otherwise unchanged.
+  if(groupDraft&&groupDraft.base===groupSnapshot(household))groupDraft.revision=household.revision;
+  const {catalog,groups,override}=groupDraft||household;
+  for(const button of document.querySelectorAll('[data-mode]'))button.setAttribute('aria-pressed',button.dataset.mode===override);
+  set('overrideInfo',{
+    normal:'Individual switches control manual pauses. Schedule hours are a preview only.',
+    block:'Only the groups switched on below will pause. Scheduled websites are separate.',
+    allow:'Manual pauses are off. Editing a switch returns to individual rules. Other filters stay on.'
+  }[override]);
   set('common','');
-  for (const [name,sites] of Object.entries(catalog)) {
-    const selected = groups.includes(name);
-    const line = row('common','Block '+name,groupSites(name).length+' of '+sites.length+' included');
+  for(const [name,sites] of Object.entries(catalog)){
+    const count=groupSites(name).length;
+    const selected=count>0&&override!=='allow'&&groups.includes(name);
+    const line=row('common',name,count+' of '+sites.length+' selected');
+    const dots=element('span','','selectionDots');
+    dots.setAttribute('aria-hidden','true');
+    for(let i=0;i<sites.length;i++)dots.append(element('i','',i<count?'chosen':''));
+    line.querySelector('.tag').prepend(dots);
+    line.prepend(glyph(({'Social media':'group',YouTube:'play',Streaming:'tv',Messaging:'message'})[name]||'globe'));
     action(line,'View sites',()=>chooseSites(name,sites));
-    const toggle = element('button','','slider');
+    const toggle=element('button','','slider');
+    toggle.dataset.group=name;
     toggle.setAttribute('role','switch');
     toggle.setAttribute('aria-label','Block '+name);
     toggle.setAttribute('aria-checked',String(selected));
-    toggle.disabled = override !== 'normal' || !groupSites(name).length;
-    toggle.onclick = async ()=>{
-      toggle.disabled = true;
-      toggle.setAttribute('aria-checked',String(!selected));
-      await saveSwitches('normal',selected ? groups.filter(g=>g!==name) : [...groups,name]);
-      if (toggle.isConnected) {
-        toggle.disabled = false;
-        toggle.setAttribute('aria-checked',String(selected));
-      }
+    toggle.onclick=()=>{
+      if(!count){chooseSites(name,sites,true);return;}
+      const current=override==='allow'?[]:groups;
+      editGroups({override:override==='block'?'block':'normal',groups:selected?current.filter(n=>n!==name):[...current,name]});
+      focusGroup(name);
     };
     line.append(toggle);
   }
@@ -370,7 +393,7 @@ function renderTraffic(data) {
   canvas.height = 470;
   ctx.scale(2,2);
   const sample = demoDevices;
-  set('demoToggle',sample ? 'Show saved devices' : 'Show sample devices');
+  byId('demoToggle').replaceChildren(sample?'Show saved devices':'See an example',glyph(sample?'back':'play'));
   set('seriesNote',sample ? 'Simulation · Example activity and controls. No devices will be affected.' :
     'Saved devices · Each point shows requests in a 15-minute window. Samples may overlap.');
   set('legend','');

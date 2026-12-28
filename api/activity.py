@@ -10,6 +10,8 @@ def initialize(db):
     db.execute("""CREATE TABLE IF NOT EXISTS shepherd_settings (
         singleton BOOLEAN PRIMARY KEY CHECK(singleton), burst INT DEFAULT 60,
         blocks INT DEFAULT 10, unknown BOOLEAN DEFAULT TRUE)""")
+    db.execute("""ALTER TABLE shepherd_settings ADD COLUMN IF NOT EXISTS volume BOOLEAN NOT NULL DEFAULT TRUE,
+        ADD COLUMN IF NOT EXISTS repeated BOOLEAN NOT NULL DEFAULT TRUE""")
     db.execute("INSERT INTO shepherd_settings(singleton) VALUES(TRUE) ON CONFLICT DO NOTHING")
     db.execute("""CREATE TABLE IF NOT EXISTS site_schedules(
         host TEXT PRIMARY KEY, start INT NOT NULL, finish INT NOT NULL)""")
@@ -54,8 +56,8 @@ def network(db, sample, devices, protection):
     limits = db.execute("SELECT * FROM shepherd_settings").fetchone()
     for kind, title, test in (
         ("threat", "Safe Browsing flags", lambda c: c["threats"] > 0),
-        ("burst", "High DNS activity", lambda c: c["last_minute"] >= limits["burst"]),
-        ("blocks", "Repeated DNS blocks", lambda c: c["blocked"] >= limits["blocks"]),
+        ("burst", "High DNS activity", lambda c: limits["volume"] and c["last_minute"] >= limits["burst"]),
+        ("blocks", "Repeated DNS blocks", lambda c: limits["repeated"] and c["blocked"] >= limits["blocks"]),
         ("unknown", "Address outside inventory", lambda c: limits["unknown"] and c["address"] and not c["name"]),
     ):
         total = sum(1 for c in clients if test(c))

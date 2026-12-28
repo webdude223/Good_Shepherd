@@ -81,6 +81,46 @@ class GuardTests(unittest.TestCase):
             with self.assertRaises(guard.Error):
                 guard.change(self.call,kind,target,True)
 
+    def test_rule_preview_and_conflicts(self):
+        before = self.config["user_rules"].copy()
+        review = guard.change(self.call, "allow", "  SHOP.Example.COM. ", True, preview=True)
+        self.assertEqual(review, {"domain": "shop.example.com", "action": "allow",
+                                  "subdomains": True, "active": True})
+        for action, site in [("block", "example.org"), ("allow", "news.example.org")]:
+            with self.assertRaises(guard.Error):
+                guard.change(self.call, action, site, True, preview=True)
+        self.assertEqual(before, self.config["user_rules"])
+
+    def test_protected_parent_child_and_ambiguous_exceptions(self):
+        before = self.config["user_rules"].copy()
+        for website in ["Example.COM.", "adult.example.com", "m.adult.example.com"]:
+            for preview in [True, False]:
+                with self.assertRaisesRegex(guard.Error, "stays blocked"):
+                    guard.change(self.call, "allow", website, True, ["adult.example.com"], preview)
+        for flag in [None, True]:
+            self.flags["parental"] = flag
+            with self.assertRaises(guard.Error):
+                guard.change(self.call, "allow", "example.com", True)
+        self.assertEqual(before, self.config["user_rules"])
+        self.flags["parental"] = False
+        self.config["user_rules"].append("||adult.example.com^$important")
+        with self.assertRaises(guard.Error):
+            guard.change(self.call, "allow", "example.com", True)
+
+    def test_existing_exceptions_and_managed_rules(self):
+        guard.change(self.call, "allow", "example.com", True)
+        with self.assertRaises(guard.Error):
+            guard.change(self.call, "adult", "", True)
+        self.assertFalse(self.flags["parental"])
+        guard.change(self.call, "allow", "example.com", False)
+        guard.change(self.call, "adult", "", True)
+        guard.sync_blocks(self.call, ["example.org"], True)
+        guard.change(self.call, "block", "example.org", False)
+        self.assertEqual(guard.summary(self.call)["entries"], [])
+        self.assertEqual(self.config["user_rules"], ["! keep", guard.BEGIN, "||example.org^", guard.END])
+        with self.assertRaises(guard.Error):
+            guard.change(self.call, "block", "example.org", False)
+
     def test_switches(self):
         guard.change(self.call,"adult","",True)
         guard.change(self.call,"threats","",False)

@@ -49,6 +49,114 @@ class DatabaseTests(unittest.TestCase):
         self.db.execute("INSERT INTO shepherd_settings(singleton) VALUES(TRUE)")
         self.now = datetime.now(timezone.utc)
 
+    def test_group_rule_pending_changes(self):
+        change = main.BoundaryChange
+        settings = dict(mode="scheduled", days=[5], start=1320, end=420, minutes=0,
+                        cooldown=15, domains=["example.org"])
+        key = dict(profile="All", category="Custom: Games")
+        def update(action, **extra):
+            rules = main.boundaries.read(self.db)["rules"]
+            return main.boundaries.change(self.db, change(action=action, **key,
+                revision=rules[0]["revision"] if rules else None, **extra))["rules"]
+        update("save",settings=settings)
+        draft = dict(settings, end=480)
+        pending = update("request",settings=draft)[0]
+        self.assertEqual(pending["settings"],settings)
+        self.assertEqual(pending["proposal"]["settings"],draft)
+        with self.assertRaises(main.boundaries.Conflict):
+            update("save",settings=draft)
+        self.assertIsNone(update("cancel")[0]["proposal"])
+        update("request",removal=True)
+        self.db.execute("UPDATE boundary_rules SET unlock_at='2020-01-01T00:00:00+00:00'")
+        with self.assertRaises(main.boundaries.Conflict):
+            update("save",settings=draft)
+        self.assertEqual(update("remove"),[])
+
+    def test_preview_opt_in(self):
+        request = Mock(headers={"origin":"http://127.0.0.1:8100","host":"127.0.0.1:8100","sec-fetch-site":"same-origin"})
+        with patch.dict(os.environ, {"DS_LOCAL_PREVIEW":"0"}):
+            with self.assertRaises(guard.Error):
+                main.preview_session(request)
+        with patch.dict(os.environ, {"DS_LOCAL_PREVIEW":"1"}):
+            login = main.preview_session(request)
+            sessions = main.dashboard_sessions
+            sessions.end(login["ticket"], True)
+            for header in list(request.headers):
+                with patch.dict(request.headers, {header:"other"}):
+                    with self.assertRaises(guard.Error):
+                        main.preview_session(request)
+
+    def test_dashboard_sessions(self):
+        sessions = main.dashboard_sessions
+        with patch.dict(os.environ, {"DS_OWNER_TOKEN": "a"*64}), patch.object(sessions, "monotonic", return_value=100) as clock:
+            request = Mock(headers={"authorization": "Bearer " + "a"*64})
+            login = main.start_session(main.SessionPreferences(idle=1), request)
+            request.headers["authorization"] = "Bearer " + login["access"]
+            delegation.authorize(request, "owner")
+            with self.assertRaises(guard.Error):
+                main.start_session(main.SessionPreferences(idle=1), request)
+            with self.assertRaises(guard.Error):
+                delegation.authorize(request, "val")
+            sessions.update(request, pin="123456")
+            sessions.end(login["ticket"], False)
+            self.assertFalse(sessions.valid(request))
+            with self.assertRaises(guard.Error):
+                sessions.unlock(login["ticket"], "111111")
+            unlocked = sessions.unlock(login["ticket"], "123456")
+            with self.assertRaises(guard.Error):
+                sessions.unlock(login["ticket"], "123456")
+            self.assertFalse(sessions.valid(request))
+            request.headers["authorization"] = "Bearer " + unlocked["access"]
+            self.assertTrue(sessions.valid(request))
+            clock.return_value = 161
+            self.assertFalse(sessions.valid(request))
+            with self.assertRaises(guard.Error):
+                sessions.update(request)
+            again = sessions.unlock(unlocked["ticket"], "123456")
+            sessions.end(again["ticket"], True)
+            with self.assertRaises(guard.Error):
+                sessions.unlock(again["ticket"], "123456")
+            for expire in (False, True):
+                login = sessions.create(5)
+                request.headers["authorization"] = "Bearer " + login["access"]
+                sessions.update(request, pin="123456")
+                sessions.end(login["ticket"], False)
+                if expire:
+                    clock.return_value += sessions.LIFETIME
+                else:
+                    for _ in range(5):
+                        with self.assertRaises(guard.Error):
+                            sessions.unlock(login["ticket"], "111111")
+                with self.assertRaises(guard.Error):
+                    sessions.unlock(login["ticket"], "123456")
+
+    def test_partner_delivery(self):
+        from contextlib import nullcontext
+        self.db.execute("CREATE TEMP TABLE household(profile jsonb)")
+        self.db.execute("INSERT INTO household VALUES ('{\"name\":\"Alex\"}')")
+        self.db.execute("INSERT INTO protection(singleton,people) VALUES(TRUE,%s)",
+                        ('[{"name":"Test","email":"test@example.org"}]',))
+        body = main.DeliveryTest(index=0, channel="email", revision=1, confirm=False)
+        with patch.object(main.delegation, "authorize") as auth, \
+             patch.object(main, "database", return_value=nullcontext(self.db)), \
+             patch.object(main.protection, "channels", return_value={"email": True}), \
+             patch.object(main, "cache") as cache, \
+             patch.object(main.protection, "send") as send:
+            preview = main.test_message(body, None)
+            auth.assert_called_once_with(None, "owner")
+            send.assert_not_called()
+            body.confirm = True
+            main.test_message(body, None)
+            send.assert_called_once_with(dict(channel="email", recipient="test@example.org",
+                                              message=preview["message"]))
+            cache.set.return_value = False
+            with self.assertRaises(guard.Error):
+                main.test_message(body, None)
+            body.revision = 2
+            with self.assertRaises(guard.Error):
+                main.test_message(body, None)
+            send.assert_called_once()
+
     def test_outage(self):
         def sample(minutes, state):
             incidents.record(self.db, {"redis":state}, self.now+timedelta(minutes=minutes), 30)
@@ -185,7 +293,10 @@ class DatabaseTests(unittest.TestCase):
                 main.boundary_blocks(request,2)
                 domains = sync.call_args.args[1]
                 self.assertNotIn("facebook.com",domains)
-                self.assertEqual("instagram.com" in domains,mode=="block")
+                self.assertEqual(domains, {"instagram.com"} if mode=="block" else set())
+            db.execute("UPDATE household SET groups='[]'")
+            main.boundary_blocks(request,2)
+            self.assertEqual(sync.call_args.args[1],set())
 
     def test_page_help(self):
         for page in main.PAGE_HELP:
@@ -212,6 +323,22 @@ class DatabaseTests(unittest.TestCase):
             main.save_site(site,Mock())
             self.assertEqual(main.sites(Mock()),[])
 
+    def test_contact_limit_and_existing_lists(self):
+        self.db.execute("INSERT INTO protection(singleton) VALUES(TRUE)")
+        call = Mock(return_value={"enabled": False, "protection_enabled": True})
+        contacts = [dict(email=f"contact{i}@example.org") for i in range(7)]
+        def configure(length, revision):
+            body = main.protection.Settings(revision=revision, start=600, end=1080, people=contacts[:length])
+            main.protection.configure(self.db, call, body)
+        configure(5, 1)
+        with self.assertRaises(guard.Error):
+            configure(6, 2)
+        existing = [main.protection.Contact(**contact).model_dump() for contact in contacts]
+        self.db.execute("UPDATE protection SET people=%s", (main.Jsonb(existing),))
+        configure(6, 2)
+        configure(5, 3)
+        self.assertEqual(main.protection.current(self.db, call)[1]["people"], existing[:5])
+
     def test_safeguard_switches(self):
         db=self.db
         db.execute("INSERT INTO protection(singleton) VALUES(TRUE)")
@@ -225,13 +352,20 @@ class DatabaseTests(unittest.TestCase):
         with self.assertRaises(guard.Error):
             main.protection.configure(db,call,settings)
 
+    def test_accountability_phone_format(self):
+        for value in ["555-444-8787", "(555) 444-8787", "15554448787", "+1 555 444 8787"]:
+            self.assertEqual(main.protection.Contact(phone=value).phone, "+15554448787")
+        self.assertEqual(main.protection.Contact(phone="+44 7700 900000").phone, "+447700900000")
+        with self.assertRaises(ValueError):
+            main.protection.Contact(phone="555-44")
+
     def test_saved_safeguards(self):
         db=self.db
         db.execute("INSERT INTO protection(singleton) VALUES(TRUE)")
         flags={"enabled":False,"protection_enabled":True}
         call=Mock(return_value=flags)
         settings=main.protection.Settings(revision=1,start=600,end=1080,days=[2],
-            people=[],location="Sample cafe",lat=32,lon=-98,password="temporary example")
+            people=[],location="Sample cafe",lat=32,lon=-98,password="oak")
         main.protection.configure(db,call,settings)
         state=main.protection.current(db,call)[1]
         self.assertTrue(state["password_ready"])
@@ -273,7 +407,7 @@ class DatabaseTests(unittest.TestCase):
             with self.assertRaises(guard.Error):
                 main.protection.change(db,call,body)
             change.assert_not_called()
-            body.password="temporary test phrase"
+            body.password="oak"
             main.protection.change(db,call,body)
             flags["enabled"]=True
             state=main.protection.current(db,call)[1]
@@ -322,6 +456,8 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(config["user_rules"],[rule])
 
     def test_filter_lock(self):
+        self.db.execute("CREATE TEMP TABLE household (LIKE public.household INCLUDING ALL)")
+        self.db.execute("INSERT INTO household(singleton,profile) VALUES(TRUE,%s)", (main.Jsonb({"name":"Alex Lee"}),))
         protection = main.protection
         self.db.execute("INSERT INTO protection(singleton) VALUES(TRUE)")
         call = Mock(return_value={"enabled":True,"protection_enabled":True})
@@ -361,7 +497,11 @@ class DatabaseTests(unittest.TestCase):
             toggle.step = 1
             protection.change(self.db,call,toggle)
             self.assertEqual(change.call_count,2)
-        rows = self.db.execute("SELECT enabled,channel FROM deliveries").fetchall()
+        rows = self.db.execute("SELECT enabled,channel,message FROM deliveries").fetchall()
+        for row in rows:
+            action = "on" if row["enabled"] else "off"
+            self.assertEqual(row["message"], "Hi Test, this is Good Shepherd. This is a notification that "
+                            f"your accountability partner Alex Lee has turned {action} their adult content filter.")
         self.assertEqual({(r["enabled"],r["channel"]) for r in rows},
                          {(state,channel) for state in (True,False) for channel in ("email","phone")})
 
