@@ -2,7 +2,7 @@
 let agh = '';
 let filter;
 const widgets = [...document.querySelectorAll('[data-widget]')];
-const hiddenWidgets = new Set(JSON.parse(localStorage.getItem('hiddenWidgets') || '[]'));
+const hiddenWidgets = new Set(JSON.parse(localStorage.getItem('hiddenWidgets') || '["VPN"]'));
 for (const widget of widgets) {
   const name = widget.dataset.widget;
   const label = element('label','');
@@ -22,7 +22,7 @@ for (const widget of widgets) {
 byId('pick').onclick = () => { byId('choices').hidden = !byId('choices').hidden; };
 for (const button of document.querySelectorAll('[data-go]')) button.onclick = () => showPage(button.dataset.go);
 for (const button of document.querySelectorAll('[data-sub]')) button.onclick = () => subPage(button.dataset.sub);
-byId('readAlerts').onclick = () => { showPage('assistant'); subPage('notifications'); };
+
 
 async function subPage(name) {
   document.body.classList.toggle('showAlerts',name==='notifications');
@@ -57,7 +57,7 @@ async function guardRead(path,quiet=false) {
   if (agh) headers.Authorization = agh;
   const response = await fetch('/guard/' + path,{headers});
   if (!response.ok) {
-    if (!quiet && page === 'adguard') byId('connect').hidden = false;
+    if (!quiet && ['adguard','addresses'].includes(page)) byId('connect').hidden = false;
     throw Error('Check your AdGuard login and connection.');
   }
   return response.json();
@@ -119,17 +119,18 @@ async function lab() {
 async function loadPage(name) {
   try {
     if (name === 'apps') await loadHistory();
-    if (name === 'vpn') await Promise.all([lab(),loadHistory()]);
-    if (name === 'adult') await checkFilter();
+    if (name === 'lab') await lab();
+    if(name==='speed')await loadSpeed();
+    if (['adult','setup'].includes(name)) await checkFilter();
     if (name === 'shepherd') await loadDevices();
     if (name === 'boundaries') await schedules();
-    if (name === 'adguard') {
+    if (['adguard','addresses'].includes(name)) {
       await loadStats(false);
       if (household) verifyBlocks();
     }
   } catch (error) {
     if (page === name) set('notice',error.message);
-    if (name === 'adguard') set('protection','Waiting for AdGuard');
+    if (['adguard','addresses'].includes(name)) set('protection','Waiting for AdGuard');
   }
 }
 byId('sample').onclick = async () => {
@@ -146,7 +147,7 @@ byId('requests').onclick = async () => {
   if (!show) return;
   try {
     const entries = await guardRead('activity');
-    if (page !== 'adguard' || byId('requests').textContent !== 'Hide requests') return;
+    if (page !== 'addresses' || byId('requests').textContent !== 'Hide requests') return;
     if (!entries.length) set('domains','No recent requests.');
     for (const item of entries) row('domains',item.domain,item.reason + ' · ' + timestamp(item.time));
   } catch (error) { set('notice',error.message); }
@@ -167,11 +168,12 @@ async function checkFilter() {
     light('adult',!on ? 'off' : filter.protection ? 'on' : 'attention','Adult filter');
     const label = on ? 'Filter on' : 'Filter off';
     set('adultTitle',filter.protection === true ? label : label + ' · Check DNS protection');
-    if (page !== 'adult') return;
+    if (!['adult','setup'].includes(page)) return;
+    filterDisplay(filter);
     byId('connect').hidden = true;
     byId('filterSettings').hidden = false;
     set('filterState',label);
-    set('toggle',on ? 'Turn off' : 'Turn on');
+    set('toggle',on ? 'Turn off' : 'Review setup');
     if (on) saved('windowForm','');
     byId('toggle').disabled = on && !filter.allowed;
     set('filterNote',filter.protection !== true ? 'AdGuard protection is off or unavailable. Check your DNS settings.' :
@@ -207,7 +209,8 @@ async function checkFilter() {
     light('adult','attention','Connect AdGuard');
     filter = null;
     set('adultTitle','Connect AdGuard');
-    if (page === 'adult') {
+    if (['adult','setup'].includes(page)) {
+      if(page==='setup')showPage('adult');
       byId('connect').hidden = false;
       byId('filterSettings').hidden = true;
       set('filterState','Status unavailable');
@@ -262,7 +265,7 @@ function promptChoice(title,text,encourage=false,confirmText='Yes') {
     dialog.showModal();
   });
 }
-byId('toggle').onclick = () => filter.enabled ? switchFilter() : setupLocks();
+byId('toggle').onclick = () => filter.enabled ? switchFilter() : showPage('setup');
 async function switchFilter(safeguards=null,password='') {
   if (safeguards && filter.enabled) return;
   const enabled = !filter.enabled;
@@ -286,7 +289,7 @@ async function switchFilter(safeguards=null,password='') {
       const reply = await filterAPI('/toggle',{revision,enabled,step,challenge,
         ...(final ? {safeguards,password} : {})});
       if (reply.verified) {
-        if (enabled) {byId("locks").close(); celebrate(false);}
+        if (enabled) {byId("locks").close(); showPage("adult"); celebrate(false);}
         break;
       }
       challenge = reply.challenge;
@@ -301,12 +304,13 @@ async function switchFilter(safeguards=null,password='') {
 };
 
 async function loadDevices() {
-  const data = await api('shepherd');
+  const data = demoDevices?{devices:[],history:[],series:[],limits:{}}:await api('shepherd');
+  directoryState(data);
   byId('deviceDetail').hidden = true;
   renderTraffic(data);
   if (demoDevices) data.devices = examples;
-  for (const id of ['burst','blocks']) byId(id).value = data.limits[id];
-  byId('unknown').checked = data.limits.unknown;
+  if(!demoDevices)for (const id of ['burst','blocks']) byId(id).value = data.limits[id];
+  if(!demoDevices)byId('unknown').checked = data.limits.unknown;
   set('groups','');
   const groups = {'Primary':[],'Guest':[],'Internet of Things':[],'Restricted':[],'Archived':[]};
   for (const device of data.devices) {
@@ -318,8 +322,9 @@ async function loadDevices() {
   for (const [name,members] of Object.entries(groups)) {
     const group = element('details','');
     group.open = name !== 'Archived';
-    const label = element('summary',name + ' · ' + members.length);
+    const label = element('summary',groupName(name) + ' · ' + members.length);
     label.className = groupClass(name);
+    label.prepend(glyph(groupIcon(name)));
     group.append(label);
     byId('groups').append(group);
     for (const {device,info} of members) {
@@ -353,6 +358,7 @@ byId('limits').onsubmit = async event => {
 
 async function schedules() {
   const items = await api('sites');
+  previewHours(items);
   await loadHousehold();
   renderSwitches();
   set('sites','');
@@ -362,6 +368,7 @@ async function schedules() {
     const {host,start,finish,allowance} = item;
     if(allowance){
       const line=row('sites',host,allowance+' minutes allowed per day · Preview only');
+      action(line,'Edit limit',()=>scheduleEditor(item));
       action(line,'Preview limit',()=>promptChoice('Daily allowance',wouldBlock(host,false)?'Your manual rules block this site.':'After '+allowance+' minutes on '+host+', access would pause until tomorrow. No usage is tracked.',true));
       action(line,'Remove',async()=>{await api('sites',{host,start,end:finish,allowance,remove:true});await schedules();});
       continue;
@@ -369,6 +376,7 @@ async function schedules() {
     const scheduled = start < finish ? now>=start && now<finish : now>=start || now<finish;
     const active = wouldBlock(host,scheduled);
     const line = row('sites',host,clock(start)+' – '+clock(finish)+(active ? ' · Would block now' : ' · Outside schedule'));
+    action(line,'Edit hours',()=>scheduleEditor(item));
     action(line,'Preview notice',()=>promptChoice('Good Shepherd',active ? 'Your boundary for ' + host + ' is active. Time for a break.' : 'Your current settings allow ' + host + '.',true));
     action(line,'Remove',async()=>{ await api('sites',{host,start,end:finish,remove:true}); await schedules(); });
   }
@@ -388,6 +396,7 @@ byId('site').onsubmit = async event => {
     await api('sites',{host:byId('host').value,start:duration?0:minutes('from'),end:duration?1:minutes('until'),
       allowance:duration?byId('allowMinutes').valueAsNumber:null});
     await schedules();
+    byId('scheduleDialog').close();
     saved('site',duration?'Daily allowance saved for preview.':'Schedule saved for preview.');
   } catch (error) { saved('site',error.message,true); }
 };

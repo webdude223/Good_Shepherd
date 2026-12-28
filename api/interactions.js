@@ -12,7 +12,7 @@ function activeContext() {
     const tab=document.querySelector('[data-sub][aria-pressed=true]')?.dataset.sub;
     if (tab && tab!=='chat') return tab;
   }
-  return page;
+  return ({inbox:inboxTab,setup:"adult",server:"apps",addresses:"adguard",places:"vpn",lab:"vpn",review:"boundaries"})[page]||page;
 }
 function updateContext() {
   const key=activeContext();

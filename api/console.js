@@ -67,14 +67,7 @@ function showPage(name) {
   set('domains','');
   byId('requests').textContent = 'Show latest 25';
   byId('connect').hidden = true;
-  byId('activity').hidden = page !== 'activity';
-  if (page === 'assistant') subPage('chat');
-  for (const button of document.querySelectorAll('[data-page]')) {
-    const selected = button.dataset.page === page;
-    byId(button.dataset.page).hidden = !selected;
-    if (selected) button.setAttribute('aria-current', 'page');
-    else button.removeAttribute('aria-current');
-  }
+  routeScreen(name);
   refresh();
   loadPage(name);
 }
@@ -82,6 +75,7 @@ function showPage(name) {
 function renderSystem(data) {
   const states = Object.entries(data.services);
   const failed = states.filter(([,state]) => !['ready','connected','disabled'].includes(state));
+  checkedSystem(data,failed);
   set('stamp', 'Local server · ' + timestamp(Date.now()));
   set('headline', failed.length ? 'Services need attention' : 'Service checks passed');
   set('health', failed.length ? failed.map(([key]) => labels[key]).join(', ') :
@@ -93,8 +87,8 @@ function renderSystem(data) {
     line.append(element('span', state, normal ? 'ok' : 'warn'));
     action(line,'Check',() => ask('Diagnose ' + key));
   }
-  const m = data.metrics;
-  const gib = bytes => (bytes / 1073741824).toFixed(1);
+  const m = data.metrics || {};
+  const gib = bytes => Number.isFinite(bytes) ? (bytes / 1073741824).toFixed(1) : '—';
   const metrics = [
     ['CPU', m.cpu_cores == null ? '—' : m.cpu_cores + ' cores','API container · 250 ms sample'],
     ['Memory', m.memory == null ? '—' : Math.round(m.memory / 1048576) + ' MiB','API container'],
@@ -120,6 +114,7 @@ function renderSystem(data) {
       if (seconds !== value) action(controls,'Propose ' + value + 's',() => ask('Set service checks to ' + value + ' seconds'));
     }
   }
+  byId('checkOptions').replaceChildren(controls);
   row('config','History retention',data.retention + ' days · DS_RETENTION_DAYS in .env');
   row('config','Val bridge',data.bridge ? 'Credential configured · owner approval required' : 'Disabled');
   row('config','Network policies','Profiles and schedules are simulated');
@@ -127,7 +122,8 @@ function renderSystem(data) {
 
 function renderHistory(history) {
   for (const id of ['alerts','queue','network','inventory','badge','sampling']) set(id,'');
-  if (!history) {
+  inboxState(history);
+  if (!Array.isArray(history?.alerts) || !Array.isArray(history?.approvals) || !Array.isArray(history?.devices)) {
     set('alertCount','Alerts unavailable');
     set('firstAlert','Check your server connection.');
     set('dnsTitle','DNS activity unavailable');
@@ -135,7 +131,8 @@ function renderHistory(history) {
     return;
   }
   const {alerts, approvals, network, devices, monitor} = history;
-  set('sampling',monitor ? 'Last recorded check · ' + timestamp(monitor.last_check) : 'Waiting for the first check');
+  const overdue = monitor?.interval_seconds && Date.now()-Date.parse(monitor.last_check)>monitor.interval_seconds*2000;
+  set('sampling',monitor?.last_check ? (overdue?'Check overdue':'Last recorded check')+' · '+timestamp(monitor.last_check) : 'Waiting for the first check');
   set('inventory',devices.length + ' saved devices');
   set('alertCount',alerts.length + ' open alerts');
   set('firstAlert',alerts[0]?.message || 'Nothing needs your attention right now.');
@@ -150,6 +147,7 @@ function renderHistory(history) {
   if (!alerts.length) set('alerts','No open alerts.');
   for (const alert of alerts) {
     const line = row('alerts',alert.message,timestamp(alert.happened) + (alert.acknowledged ? ' · Acknowledged' : ''));
+    action(line,'View details',()=>showPage(alert.kind==='service'?'server':'activity'));
     for (const decision of alert.acknowledged ? ['resolve'] : ['acknowledge','resolve']) {
       action(line,decision === 'resolve' ? 'Resolve' : 'Acknowledge',async () => {
         await api('alerts/' + alert.kind + '/' + alert.id,{decision});
@@ -198,7 +196,7 @@ async function refresh() {
       serviceLights(data.services);
 
       set('aiState',data.services.inference === 'ready' ? 'Your local AI is ready.' : 'Local AI · ' + data.services.inference);
-      set('vpnState','Test tunnel · ' + data.services.vpn_lab);
+      if(page!=='lab')set('vpnState','Test tunnel · ' + data.services.vpn_lab);
       set('vpnSummary','Test tunnel ' + data.services.vpn_lab + '. Your device is outside the tunnel.');
       renderHistory(data.history);
       byId('account').hidden = false;
@@ -208,22 +206,24 @@ async function refresh() {
       byId('workspace').hidden = !byId('profilePanel').hidden;
       byId('logout').hidden=false;
       if (first) {
+        startHome();
         await loadHousehold();
+        if(ticket !== sequence)return;
         loadStats(true);
       }
-      if (first) window.history.replaceState(null,'',location.pathname+location.search);
       if (page === 'overview') {
         checkFilter();
         if (!first) loadStats(true);
       }
     }
   } catch (error) {
-    if (ticket === sequence) set('notice',error.message);
+    if (ticket === sequence) {set('notice',error.message);if(page!=='activity')checksFailed();}
   }
 }
 
 async function ask(instruction) {
   if (byId('ask').inert) return;
+  if (page !== 'assistant' && drawer.hidden) toggleDrawer(true);
   byId('ask').inert = true;
   const context = activeContext();
   const log = byId('answer');
@@ -246,6 +246,7 @@ async function ask(instruction) {
     }
   } catch (error) {
     reply.textContent = error.message;
+    action(reply,'Try again',()=>ask(instruction));
   } finally {
     byId('ask').inert = false;
   }
@@ -277,9 +278,9 @@ byId('sample').onclick = async () => {
   }
 };
 setInterval(() => {
-  if (document.hidden || byId('workspace').hidden || byId('ask').inert) return;
-  if (page === 'overview' || page === 'assistant') refresh();
-  if (page === 'adguard') loadStats(false);
-  if (page === 'vpn' && !testing) lab().catch(handleError);
+  if (document.hidden || byId('workspace').hidden || byId('ask').inert || document.querySelector('dialog[open]')) return;
+  if (['overview','assistant','inbox','server','apps'].includes(page)) refresh();
+  if (['adguard','addresses'].includes(page)) loadStats(false);
+  if (page === 'lab' && !testing) lab().catch(handleError);
   if (page === 'adult' && filter?.enabled && !byId('prompt').open && byId('person').hidden) checkFilter();
 },60000);

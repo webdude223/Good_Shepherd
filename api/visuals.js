@@ -161,7 +161,7 @@ function openStory(title,graphic,paragraphs) {
     scene.append(pause);
     update(matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
-  byId('story').showModal();
+  if(!byId('story').open)byId('story').showModal();
   byId('story').scrollTop = 0;
 }
 byId('story').onclose = ()=>byId('scene').replaceChildren();

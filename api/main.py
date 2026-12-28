@@ -18,6 +18,7 @@ from psycopg.types.json import Jsonb
 import tunnel
 from pathlib import Path
 from fastapi import FastAPI, Query, Request, Response
+from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, StrictBool, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -563,6 +564,9 @@ def console():
     return FileResponse(Path(__file__).with_name("console.html"))
 
 
+app.mount("/sanctuary", StaticFiles(directory=Path(__file__).with_name("sanctuary")), name="sanctuary")
+
+
 @app.get("/server/{asset}", include_in_schema=False)
 def console_asset(asset: Literal["console.js","console.css","home.js","land.json","map.js","family.js","visuals.js","interactions.js","controls.js","brands.js"]):
     return FileResponse(Path(__file__).with_name(asset))
@@ -576,7 +580,7 @@ class Instruction(BaseModel):
 
 class DashboardInstruction(Instruction):
     page: Literal["overview","adguard","vpn","adult","assistant","boundaries","shepherd","apps",
-                  "account","activity","log","approvals","notifications","advanced","adguardApp"] | None = None
+                  "speed","help","account","activity","log","approvals","notifications","advanced","adguardApp"] | None = None
 
 
 class Decision(BaseModel):
@@ -590,14 +594,16 @@ class AlertDecision(BaseModel):
 
 
 PAGE_HELP = {
+    "speed":"Run a test from the server Mac to compare download and upload with your plan. The local VPN test is separate. Sample results are fictional.",
+    "help":"Search definitions or explore how filtering, VPNs and website pauses work.",
     "account":"Save your name, profile picture and contact information here. Set the map pin while at your network location. Plan speed lives in server settings.",
     "overview":"Overview summarizes your network. Choose widgets changes what appears here. Refresh updates readings without signing you out.",
     "adguard":"AdGuard checks address lookups. A website can ask your browser to fetch ads after it loads. Blocked by rules counts stopped lookups, including repeated attempts. The power switch affects devices that use AdGuard.",
     "adguardApp":"This is AdGuard Home. Its controls change DNS filtering directly. Use Back to Good Shepherd to return.",
     "advanced":"Advanced tools include custom rules, device profiles and detailed DNS monitoring. Use Back to Good Shepherd to return.",
-    "vpn":"This is a test between two programs on your Mac. The two pins identify local programs, not remote servers. Start and Stop only affect the test. Internet speed includes Wi-Fi. VPN speed measures local transfers. The example graph uses made-up readings.",
+    "vpn":"World locations are examples. Start and Stop only affect the test between two programs on the server Mac. The local test does not route your browsing through a VPN. Speed test measures the server’s internet connection.",
     "adult":"Protection blocks known adult sites. Saved partners are notified after a confirmed change. The unlock window limits when you can turn it off. Practice sends nothing.",
-    "boundaries":"Move websites into Included, save, turn on the group and apply to AdGuard. Follow schedule restores the group switches. Automatic hours are a preview.",
+    "boundaries":"Move websites into Included, save, turn on the group and apply to AdGuard. Follow rules restores the group switches. Automatic hours are a preview.",
     "assistant":"Ask me about your network. I can propose changes, but you decide whether to approve them.",
     "log":"The AI log shows previous answers and decisions.",
     "approvals":"Review proposed changes here. Approve only the changes you want.",
@@ -1094,6 +1100,7 @@ def boundary_blocks(request: Request, revision: Optional[int] = None):
             for group in groups:
                 domains.update(current["selected"].get(group, personal.catalog(current["custom"])[group]))
         result = guard.sync_blocks(call,domains,apply)
+        result["selected"]=sorted(domains)
         if apply:
             activity.log(db,"admin",f"Applied {len(domains)} Good Shepherd DNS blocks")
         return result

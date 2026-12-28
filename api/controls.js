@@ -53,6 +53,7 @@ function viewAccount(open) {
   byId('profilePanel').hidden=!open;
   byId('workspace').hidden=open;
   if (open) toggleDrawer(false);
+  set('pageTitle',open?'Account settings':routes[page][0]);
   updateContext();
   scrollTo(0,0);
 }
@@ -95,6 +96,7 @@ function initializeProfile(p) {
     accountPhone:p.phone,networkAddress:p.address,networkIP:p.network})) byId(id).value=value||'';
   networkPoint=p.lat!=null && p.lon!=null?[p.lon,p.lat]:null;
   set('pinNote',networkPoint?'Network pin saved.':'No network pin set.');
+  showProfile(p);
   set('accountName',p.name);set('railName',p.name);
   if (p.photo) {
     const image=new Image();image.src=p.photo;image.alt=p.name;
@@ -137,7 +139,7 @@ byId('planForm').onsubmit=async e=>{
   e.preventDefault();
   try {
     const plan=Number(byId('plan').value);
-    await api('plan',{plan});household.profile.plan=plan;saved('planForm','Plan speed saved.');
+    await api('plan',{plan});household.profile.plan=plan;showProfile(household.profile);saved('planForm','Plan speed saved.');
   }catch(e){saved('planForm',e.message,true);}
 };
 
@@ -446,7 +448,6 @@ function boundaryArt() {
 
 const hints={
   refresh:'Get the latest readings for this panel without reloading the browser or signing out.',
-  logout:'End this session and clear the owner key from this tab. You will need it again to unlock.',
   pick:'Pick the cards that appear on Overview in this browser.',
   sample:'Read the last 15 minutes of AdGuard activity. At most one sample is saved per minute.',
   requests:'Show or hide up to 25 recent address lookups reported by AdGuard.',
@@ -515,7 +516,7 @@ addHelp(byId('override'),[
   'Follow rules uses individual switches and previews saved time rules.'
 ]);
 for (const [id,copy] of Object.entries({adultSite:'Add a block immediately. Removal is locked until protection is off.',
-  planForm:'Compare the download speed on your bill to results shown under VPN.',
+  planForm:'Compare the download speed on your bill to results shown under Speed test.',
   profileForm:'Save your contact details, picture and network location on this server. This does not add you to any notification list.'}))
   addHelp(byId(id).querySelector('button:not([type=button])'),copy);
 
@@ -596,8 +597,7 @@ byId('menuOpen').onclick=()=>{
   byId('rail').querySelector('button').focus();
 };
 byId('railShade').onclick=closeRail;
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeRail();});
-byId('railAlerts').onclick=()=>byId('readAlerts').click();
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('railOpen')){closeRail();byId('menuOpen').focus();}});
 byId('profileLink').onclick=()=>byId('avatar').click();
 Object.assign(drawings,{
   home:'M4 4h9v9H4zM19 4h9v9h-9zM4 19h9v9H4zM19 19h9v9h-9z',
@@ -609,18 +609,12 @@ Object.assign(drawings,{
   friends:'M15 10a5 5 0 1 1-10 0 5 5 0 1 1 10 0M2 27v-3a8 7 0 0 1 16 0v3zM20 6a5 5 0 1 1 0 9M22 18q8 0 8 9h-7',
   gps:'M28 16a12 12 0 1 1-24 0 12 12 0 1 1 24 0M16 1v7m0 16v7M1 16h7m16 0h7M20 16a4 4 0 1 1-8 0 4 4 0 1 1 8 0'
 });
-for(const button of document.querySelectorAll('#rail>button')){
-  const key=({overview:'home',adguard:'shield',vpn:'web',shepherd:'devices',adult:'lock',assistant:'stars',boundaries:'moon',apps:'sliders'})[button.dataset.page]||'bell';
-  const art=vector('0 0 32 32','',icon(key,16,16,30,'currentColor'));
-  art.setAttribute('aria-hidden','true');
-  button.prepend(art);
-}
 const lockTypes={timed:['Time lock','clock'],geo:['Location lock','gps'],hasPartner:['Partner password','lock'],notifyPartners:['Accountability','friends']};
 function safeguardChoices(){
   const active=filter.options||{}, prefs=readPreferences();
   if(filter.enabled)return {timed:active.timed!==false,geo:!!active.location,notifyPartners:active.notify!==false&&!!filter.people.length,hasPartner:filter.partner};
-  return {timed:prefs.timed??(active.timed!==false),geo:!!prefs.location&&!!prefs.geo,
-    notifyPartners:!!filter.people.length&&(prefs.notifyPartners??true),hasPartner:filter.password_ready&&(prefs.hasPartner??true)};
+  return {timed:prefs.timed??(active.timed===true||!!prefs.days),geo:!!prefs.location&&!!prefs.geo,
+    notifyPartners:!!filter.people.length&&(prefs.notifyPartners??(active.notify===true)),hasPartner:filter.password_ready&&(prefs.hasPartner??true)};
 }
 function drawSafeguards(){
   const selected=safeguardChoices();

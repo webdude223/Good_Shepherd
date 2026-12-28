@@ -49,15 +49,15 @@ async function portrait(file) {
 }
 async function loadHousehold() {
   household = await api('household');
-  const {profile,active,groups,override,sites,demo} = household;
+  const {profile,active,groups,override,sites} = household;
   light('shepherd',active ? 'on' : 'off','Device activity recording');
   set('devicePower',active ? '⏻ Pause monitoring' : '⏻ Start monitoring');
   const configured = override === 'block' || (override !== 'allow' && (groups.length || sites));
   light('boundaries',configured ? 'attention' : 'off',configured ? 'Preview only · enforcement pending' : 'No active restrictions');
   if (page !== 'boundaries') verifyBlocks();
   if (!profileLoaded) initializeProfile(profile);
+  showProfile(profile);
   set('practicePeople','');
-  for (const person of demo) row('practicePeople',person.name,[person.email,person.phone].filter(Boolean).join(' · '));
 }
 byId('devicePower').onclick = async ()=>{
   if (!household) return;
@@ -81,7 +81,7 @@ const guide = {
   'Status lights':'Green means on. Yellow means a check, sign-in or setup is needed. Red means off.'
 };
 
-byId('guide').onclick = () => byId('glossary').showModal();
+byId('guide').onclick = () => showPage('help');
 
 function terminal(on,ready,count,protectedDNS) {
   const panel = byId('terminal');
@@ -126,16 +126,13 @@ async function celebrate(practice) {
     await new Promise(resolve=>setTimeout(resolve,340));
   }
 }
-byId('practice').onclick = async ()=>{
-  const names = household.demo.map(person=>person.name).join(', ');
-  if (await promptChoice('Practice turning on the filter','In a real change, your contacts would be notified. Practice list: ' + names + '. Continue without sending anything?')) celebrate(true);
-};
-
 async function loadStats(quiet) {
   const request = ++statsRequest;
   try {
     const data = await guardRead('status',quiet);
     if (request !== statsRequest) return;
+    data.stats ||= {};
+    data.controls ||= {};
     guardOn = data.protection;
     adultActive=data.controls.adult===true;
     guardMessage();
@@ -144,7 +141,7 @@ async function loadStats(quiet) {
     light('adguard',guardOn === false ? 'off' : guardOn && data.filtering ? 'on' : 'attention','AdGuard protection');
     light('adult',data.controls.adult === false ? 'off' : data.controls.adult && guardOn ? 'on' : 'attention','Adult filter');
     set('adultTitle',data.controls.adult === false ? 'Filter off' : data.controls.adult && guardOn ? 'Filter on' : 'Check protection');
-    if (page === 'adguard') byId('connect').hidden = true;
+    if (['adguard','addresses'].includes(page)) byId('connect').hidden = true;
     byId('guardPower').setAttribute('aria-checked',String(guardOn === true));
     set('guardLabel',guardOn === true ? 'Service enabled' : guardOn === false ? 'Service disabled' : 'Status unknown');
     byId('guardPower').disabled = typeof guardOn !== 'boolean';
@@ -152,15 +149,18 @@ async function loadStats(quiet) {
     set('dnsTitle','Website requests');
     const count = data.stats.dns_queries?.length || 0;
     const caption = count && data.stats.time_units ? count + ' ' + data.stats.time_units + ' · AdGuard reporting period' : 'AdGuard reporting period';
-    for (const id of ['homeStats','dnsStats']) dnsDisplay(id,data.stats,caption);
+    dnsDisplay('dnsStats',data.stats,caption);
+    webReport(data,caption);
   } catch (error) {
     if (request !== statsRequest) return;
     light('adguard','attention','Connect AdGuard to check protection');
+    guardOn = null;
     byId('adguard').classList.remove('guardOff');
+    webUnavailable();
     set('guardLabel','Connect to check status');
     byId('guardPower').disabled = true;
     set('protection','Waiting for AdGuard');
-    set('homeStats','Connect AdGuard to see your totals.');
+
     byId('chartDemo').hidden = false;
     const preview = element('button','Show example statistics');
     preview.onclick = ()=>previewStats('dnsStats');
@@ -181,7 +181,7 @@ byId('guardPower').onclick = async ()=>{
     await api('adguard',{enabled},agh ? {'X-AdGuard':agh} : {});
     await loadStats(false);
   } catch (error) {
-    set('guardHint',error.message);
+    set('guardHint',error.message);action(byId('guardHint'),'Retry',()=>byId('guardPower').click());
     byId('guardPower').disabled = false;
   }
 };
@@ -270,12 +270,14 @@ function previewStats(id) {
 let blockCheck = 0;
 async function verifyBlocks(apply=false) {
   const ticket = ++blockCheck;
+  byId('confirmSync').disabled = true;
   const button = byId('applyBlocks');
   button.disabled = true;
   try {
     const extra = agh ? {'X-AdGuard':agh} : {};
     const result = await api('blocks?revision='+household.revision,apply ? {} : undefined,extra);
     if (ticket !== blockCheck) return;
+    pauseState(result);
     const state = !result.matches || (result.count && !result.available) ? 'attention' : result.count ? 'on' : 'off';
     light('boundaries',state,'AdGuard manual website blocks');
     set('liveBlocks',result.count + ' manual blocks in AdGuard. ' +
@@ -284,6 +286,7 @@ async function verifyBlocks(apply=false) {
     button.disabled = result.matches;
   } catch (error) {
     if (ticket !== blockCheck) return;
+    pauseState(null);
     light('boundaries','attention','Connect AdGuard to check website blocks');
     set('liveBlocks','Connect through the AdGuard tab to check or apply your choices.');
     if (apply) handleError(error);
@@ -381,6 +384,8 @@ function renderTraffic(data) {
   if (!sample) for (const key of ['Trusted','Guest','IoT','Restricted']) {
     series[key] = times.map(t=>Number(data.series.find(r=>r.stamp===t && r.profile===key)?.requests || 0));
   }
+  set('chartValues','');
+  labels.forEach((label,i)=>row('chartValues',label,Object.keys(series).map(key=>groupName(names[key]||key)+' '+series[key][i]).join(' · ')));
   set('insight','');
   if (!labels.length) {
     ctx.fillStyle = '#bdd0da';

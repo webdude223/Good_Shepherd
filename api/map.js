@@ -89,7 +89,8 @@ async function renderMap(active) {
   if (!coastlines) coastlines = await (await fetch('/server/land.json')).json();
   drawRoute();
 }
-new ResizeObserver(drawRoute).observe(mapCanvas);
+// Wait for the profile state declared by the other deferred console scripts.
+document.addEventListener('DOMContentLoaded',()=>new ResizeObserver(drawRoute).observe(mapCanvas));
 byId('locate').onclick = () => {
   if (position) {
     position = null;

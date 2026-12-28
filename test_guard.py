@@ -37,7 +37,9 @@ class GuardTests(unittest.TestCase):
         self.assertFalse(guard.sync_blocks(self.call, domains)["matches"])
         self.assertEqual(self.config["user_rules"], before)
         for _ in range(2):
-            self.assertEqual(guard.sync_blocks(self.call, domains, True)["count"], 1)
+            result = guard.sync_blocks(self.call, domains, True)
+            self.assertEqual(result["count"], 1)
+            self.assertEqual(result["active"], ["example.com"])
             self.assertEqual(self.config["user_rules"], before + [
                 guard.BEGIN, "||example.com^", guard.END])
         self.config["user_rules"].append("! after")

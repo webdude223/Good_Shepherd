@@ -155,4 +155,4 @@ def sync_blocks(call, domains, apply=False):
             if rules(call("filtering/status")) != after:
                 raise Error(502,"Check the saved rules in AdGuard before trying again.")
             managed = desired
-        return {"count":len(managed),"planned":len(desired),"matches":managed==desired,"available":available}
+        return {"active":[rule[2:-1] for rule in managed],"count":len(managed),"planned":len(desired),"matches":managed==desired,"available":available}
