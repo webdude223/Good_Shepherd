@@ -3,6 +3,76 @@ DIGITAL SOVEREIGNTY  /  SERVER CONTROLS
 For everyday use, double-click Start.command when you want the server
 and Stop.command when you’re done. Leave the Wi-Fi test for later.
 
+SERVER CONSOLE  •  Open Server.command
+
+After startup, open Open Server.command and press Return to copy the
+owner key. Paste it into http://127.0.0.1:8100/server and replace the
+clipboard contents afterwards. Lock or reload the tab to sign out.
+The network dashboard at http://127.0.0.1:8100/ uses AdGuard sign-in.
+Open its Monitor tab to record 15-minute DNS samples while it is visible.
+Samples overlap. Reports count observations, never sum overlapping windows.
+
+Overview widgets are saved in this browser. Talk to AI opens the local
+administrator. Find notifications and approvals inside AI administrator.
+Settings reports API container CPU and memory, Docker filesystem
+usage, and periodic service checks. In Settings, propose a new check
+interval and confirm it in Approvals. Default checks run every 90 seconds.
+The monitor runs inside the API and cannot observe its own downtime.
+Database outages buffer up to 960 samples in memory until reconnection.
+The UTC activity report includes alerts, actions and saved-device counts.
+Set DS_RETENTION_DAYS in .env (1–3650, default 30) and restart to change
+retention. Open alerts and unrecovered incidents survive cleanup.
+
+Adult filter uses the AdGuard parental control. Enter AdGuard credentials
+on that tab when prompted. Changes through DS use a server-side unlock
+window (10:00–19:00, America/Chicago by default, DS_TIMEZONE in .env).
+Direct AdGuard administration is separate and can override DS controls.
+Contacts and thumbnail photos are stored locally in PostgreSQL. Each
+address provided receives its own notification on a verified DS toggle.
+For SMTP over TLS on port 465 configure DS_SMTP_HOST, DS_SMTP_USER,
+DS_SMTP_PASSWORD and DS_SMTP_FROM in .env. For Twilio SMS configure
+DS_SMS_SID, DS_SMS_TOKEN and DS_SMS_FROM. Restart after changing these.
+Messages queue for up to 24 hours, including while providers are absent.
+Queued recipients stay attached to pending messages after contact removal.
+
+The VPN button controls only the local WireGuard lab client. Start.command
+and Open Server.command start vpn_control.py with a dedicated worker key.
+The helper exits when the API stops. Run Open Server.command to reconnect.
+The offline example map uses simplified Natural Earth 1:50m land outlines.
+https://www.naturalearthdata.com/downloads/50m-physical-vectors/50m-land/
+Browser location is optional and stays in memory. The route preview is
+illustrative. Both lab peers run locally.
+
+Good Shepherd groups saved profiles and archives the display after 30 days
+without a new observation of a previously seen device. Its alert limits
+apply to persisted DNS alerts. The network dashboard has its own live
+indicators. Site schedules and block notices are previews.
+
+LOCAL API  •  http://127.0.0.1:8100/docs
+
+Start.command provisions separate secrets in the private .env file.
+Use Authorization: Bearer followed by the appropriate key. Keep these
+keys out of URLs, chat messages and source control.
+
+DS_READ_TOKEN allows GET /ds/status, GET /ds/incidents?days=1 and
+POST /ds/ask with a JSON question field. DS_OWNER_TOKEN is for the
+console. DS_VAL_TOKEN is reserved for the DS side of the Horizon bridge.
+Only the owner can approve or cancel a bridge proposal.
+
+POST /bridge/v1/requests accepts a new UUID and an instruction, for example
+{"id":"d82da381-7e4c-4fed-978b-9eb6f72ce954","instruction":"Server health"}
+Other examples include Network status, Daily report, Recent service incidents,
+Any alerts?, Set service checks to 120 seconds, and Rename Kitchen TV to Den.
+Use the same UUID and instruction on retry. A changed instruction with the
+same UUID returns 409. Poll GET /bridge/v1/requests/{id} for status and result.
+Read requests complete or are denied. Pending changes expire in five minutes.
+Final review states are executed, cancelled or expired. Receipt IDs and results
+are kept for the configured retention period. Use a fresh UUID for new work.
+GET /bridge/v1/reports?day=2026-12-27&offset=0 returns a UTC daily report.
+Advance offset by 50 while more is true. HTTP 401 means authentication failed,
+404 means an unknown receipt, 400 or 422 means invalid input, 409 indicates
+a conflict and 503 indicates an unavailable dependency.
+
 If websites stopped loading during a trial, press Return in the trial
 window. If you already chose KEEP, run Restore Internet.command.
 If that fails, open Offline Recovery.txt. It works without internet.

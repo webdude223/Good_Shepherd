@@ -1,0 +1,84 @@
+/* Ads & trackers and Address activity */
+.g-shieldcheck{--icon:url(Icons/shieldcheck.svg)}
+.g-shield{--icon:url(Icons/shield.svg)}
+.g-pause{--icon:url(Icons/pause.svg)}
+#homeStatus[hidden],#homeAction[hidden]{display:none}
+#overview .welcome:has(#homeStatus[hidden]){justify-content:center}
+#adguard{--allowed:#dce5d0}
+.night #adguard{--allowed:#57705d}
+#adguard.guardOff{--allowed:#eaccc4}
+#adguard .dnsGrid>section{margin:0}
+#adguard .dnsGrid{grid-template-rows:minmax(370px,auto) minmax(420px,auto)}
+#adguard .dnsGrid h2{font-size:26px}
+#adguard .caught h2{font-size:28px}
+#adguard .caught{display:flex;flex-direction:column}
+#dnsPeriod{background:var(--cream);color:var(--soft);padding:5px 20px}
+#dnsTotals .number{font-size:28px;line-height:1.1;margin:22px 0 19px}
+#dnsTotals .number strong{font:400 64px/1 Fraunces,serif;letter-spacing:-.045em}
+.shareBar{height:28px;background:var(--allowed);border-radius:24px;overflow:hidden;display:flex}
+.shareBar.empty{background:var(--line)}
+.shareBar span{display:block;border-radius:24px;background:var(--mint)}
+.shareBar .partial{box-shadow:5px 0 var(--card)}
+.dnsLegend,#threatCounts{display:flex;align-items:center;flex-wrap:wrap;gap:12px 24px;font-size:16px;color:var(--soft)}
+.dnsLegend{padding:19px 0 20px}
+.dnsLegend>div,#threatCounts>div{flex:auto;display:flex;align-items:center;gap:12px}
+.dnsLegend b,#threatCounts b{color:var(--ink)}
+.dnsLegend>div:before{content:'';flex:none;width:12px;height:12px;border-radius:50%;background:var(--mint)}
+.dnsLegend>div+div:before{background:var(--allowed)}
+.dnsLegend span{margin-left:6px}
+#adguard .caught p{border-top:1px solid var(--line);padding-top:19px;margin:auto 0 0;font-size:16.5px;line-height:1.7}
+#adguard .caught p span{color:var(--soft)}
+#adguard .blockingCard{padding:0 30px 25px}
+#adguard .blockingCard img.picture{width:calc(100% + 60px);margin:0 -30px 24px;height:161px;object-position:center 46%}
+.blockingTitle{display:flex;align-items:center;gap:12px}
+.blockingTitle .glyph{width:24px;height:24px;margin:0;color:var(--mint)}
+.blockingCard p{margin:12px 0 18px;line-height:1.5;color:var(--soft)}
+#guardPower{display:inline-flex;align-items:center;justify-content:space-between;gap:20px;padding:10px 20px 10px 28px;min-height:46px;color:var(--mint);background:var(--card);border:1px solid var(--edge)}
+#guardPower:hover{border-color:var(--mint)}
+#guardPower .glyph,.frequentCard button .glyph{margin:0;width:19px;height:19px}
+#guardHint:not(:empty){margin-top:10px}
+#adguard .frequentCard,#adguard .filterControls{padding:26px 32px}
+.frequentCard .line button{padding:0;display:inline-flex;align-items:center;gap:25px}
+#frequent{margin-top:15px}
+#frequent .item{min-height:52px;gap:14px;flex-wrap:nowrap;padding:10px 0;font-size:16.5px}
+#frequent .item>div,#addresses .item>div{min-width:0;overflow-wrap:anywhere}
+#frequent .item .glyph{width:20px;height:20px;color:var(--soft)}
+#frequent .item b{font-size:15px;color:var(--soft);font-weight:700}
+#threatCounts{padding-top:23px;font-size:15px}
+#threatCounts .glyph{width:20px;height:20px;margin:0;color:var(--mint)}
+#threatCounts b{font-size:17px;margin-left:12px}
+.filterControls h2{margin-bottom:7px}
+#adguard .filterControls .route{padding:12px 0;min-height:82px;gap:14px;border-radius:0;white-space:normal;justify-content:start;font:700 17px/1.4 DM,sans-serif;letter-spacing:0;text-decoration:none;margin:0}
+#adguard .filterControls .route+.route{border-top:1px solid var(--line)}
+.filterControls .route small{display:block;font-size:14.5px;margin-top:3px}
+.filterControls .route .glyph,.dnsIntro>.glyph{display:grid;place-items:center;mask:none;background:var(--sage);width:44px;height:44px;border-radius:50%;color:var(--mint)}
+.filterControls .route .glyph:before,.dnsIntro>.glyph:before{content:'';display:block;width:23px;height:23px;mask:var(--icon) center/contain no-repeat;background:currentColor}
+#adguard .filterControls .route:after{content:'';flex:none;mask:url(Icons/chevron.svg) center/contain no-repeat;width:18px;height:18px;background:var(--soft);margin-right:4px}
+#adguard .filterControls .route:hover{background:var(--subtle);border-radius:12px;box-shadow:0 0 0 5px var(--subtle);color:var(--mint)}
+#addresses .dnsIntro>div{flex:1 1 250px}
+.dnsIntro>.glyph{background:var(--card);height:58px;width:58px}
+#addresses section>.line p,#addresses .dnsIntro p{margin:8px 0 0;color:var(--soft)}
+#addresses .item{border:none;gap:12px;min-height:76px}
+#addresses .item b{font-weight:700}
+#addresses progress{height:8px}
+#addresses .addressPeriod{color:var(--soft)}
+#addresses .line button .glyph{width:18px;height:18px;margin:0 0 0 18px}
+#addresses #network:not(:empty){margin:16px 0}
+@media(max-width:1260px){
+ #adguard .frequentCard,#adguard .filterControls{padding:24px}
+ #adguard .filterControls .route{gap:10px;font-size:16px}
+ #adguard .filterControls .route .glyph{width:36px;height:36px}
+ #adguard .dnsGrid h2{font-size:24px}
+ #dnsTotals .number{font-size:24px}
+}
+@media(max-width:767px){
+ #adguard .dnsGrid{grid-template-rows:auto}
+ #adguard .blockingCard{padding:0 20px 20px}
+ #adguard .blockingCard img.picture{width:calc(100% + 40px);margin:0 -20px 18px}
+ #dnsTotals .number strong{font-size:46px}
+ #dnsTotals .number{font-size:22px}
+ .dnsLegend>div,#threatCounts>div{width:100%;gap:8px}
+ .dnsLegend span,#threatCounts b{margin-left:auto}
+ #frequent .item{font-size:15px;gap:8px}
+ #adguard .frequentCard,#adguard .filterControls{padding:20px}
+}

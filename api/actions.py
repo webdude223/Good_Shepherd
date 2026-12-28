@@ -7,7 +7,11 @@ import time
 from datetime import datetime, timezone
 from ipaddress import ip_address
 
-PROFILES = ('Trusted', 'Guest', 'IoT', 'Restricted')
+PROFILE_PERMISSIONS = {
+    "Trusted": (True, True), "Guest": (True, False),
+    "IoT": (True, False), "Restricted": (False, False),
+}
+PROFILES = tuple(PROFILE_PERMISSIONS)
 CATEGORIES = ('Social media', 'Adult content', 'Gaming', 'Streaming', 'Gambling')
 TIME = r'(?:[01]?\d|2[0-3])(?::[0-5]\d)?(?:\s?[ap]m)?'
 SCHEDULE = re.compile(r'block ('+'|'.join(CATEGORIES)+r') (?:after|from) ('+TIME+
@@ -31,6 +35,12 @@ def parse_time(value):
 
 def parse(text):
     text = re.sub(r'^(?:please |can you |could you )+', '', ' '.join(text.split()), flags=re.I).rstrip('?.!')
+    profile = re.fullmatch(r"set profile for (.+) to (.+)", text, re.I)
+    if profile:
+        for name in PROFILES:
+            if name.casefold() == profile[2].casefold():
+                return ("profile", profile[1].strip('"“”'), name)
+        raise ValueError("Choose Trusted, Guest, IoT or Restricted.")
     rename = re.fullmatch(r'rename (.+?) to (.+)', text, re.I)
     if rename:
         name = rename[2].strip('"“”')
@@ -68,6 +78,23 @@ def resolve(target, devices, allow_ip=False):
     raise ValueError("No matching saved device. Use a name or IP from Devices → Inventory. Simulated devices are separate.")
 
 
+def profile_change(row, profile):
+    internet, lan = PROFILE_PERMISSIONS[profile]
+    updated = dict(row, profile=profile, internet=internet, lan=lan)
+    if updated == row:
+        raise ValueError("This device already uses that profile and its default permissions.")
+
+    def describe_device(device):
+        internet = "on" if device["internet"] else "off"
+        lan = "on" if device["lan"] else "off"
+        return f"{device['profile']} · internet {internet} · local network {lan}"
+
+    answer = (f"Inventory only · {row['name']} · {row['address']}\n"
+              f"Current: {describe_device(row)}\nProposed: {describe_device(updated)}\n"
+              "This replaces simulated permissions with the profile defaults. Live access stays unchanged.")
+    return {"kind": "profile", "device": updated}, answer
+
+
 def describe(p):
     def clock(n):
         return f'{n//60:02d}:{n%60:02d}'
@@ -87,6 +114,8 @@ def schedule(command, rules):
             raise ValueError("Rule locked. Use Boundaries to request a change and let the cooldown finish.")
     settings=dict(mode='scheduled',days=list(range(7)),start=start,end=end,minutes=0,cooldown=0)
     if old:
+        if 'domains' in old['settings']:
+            settings['domains']=old['settings']['domains']
         for key in ('minutes','cooldown'):
             settings[key]=old['settings'][key]
     plan=dict(kind='schedule',profile=profile,category=category,settings=settings,

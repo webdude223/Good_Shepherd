@@ -1,0 +1,92 @@
+:root, [data-theme="light"] {
+  color-scheme: light;
+  --ink: #173F32;
+  --muted: #516957;
+  --page: #F6F3E9;
+  --paper: #FFFEF9;
+  --line: #DFE2D6;
+  --subtle: #F5F7ED;
+  --green: #1D634B;
+  --primary: #1D634B;
+  --on-primary: #FFFFFF;
+  --sage: #E4EEDC;
+  --warm: #FCE7C5;
+  --warn: #884112;
+  --danger: #903B31;
+  --danger-bg: #FBE9E2;
+  --destructive: #913B30;
+  --on-destructive: #FFFFFF;
+  --info: #315974;
+  --info-bg: #E4EFF5;
+  --focus: #A74919;
+  --sidebar: #133F32;
+  --sidebar-text: #F1F6ED;
+  --sidebar-active: #2A5846;
+  --sidebar-selected: #FFEAC0;
+  --chart-green: #27674D;
+  --chart-amber: #C3692E;
+  --shadow: 0 22px 60px #11292022;
+  --veil: #0B291F7A;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #FFF3DB;
+  --muted: #BED1C4;
+  --page: #102121;
+  --paper: #1B3230;
+  --line: #38514B;
+  --subtle: #203B36;
+  --green: #A3DEB6;
+  --primary: #99D7AD;
+  --on-primary: #113B2F;
+  --sage: #294B3D;
+  --warm: #503B25;
+  --warn: #FFD197;
+  --danger: #FFB3A4;
+  --danger-bg: #4C2D29;
+  --destructive: #F7AA9C;
+  --on-destructive: #421B18;
+  --info: #B5D6F1;
+  --info-bg: #203D50;
+  --focus: #FFC679;
+  --sidebar: #0B1B21;
+  --sidebar-text: #ECF1DA;
+  --sidebar-active: #254B41;
+  --sidebar-selected: #FFE3AA;
+  --chart-green: #8DCCAC;
+  --chart-amber: #F0AF68;
+  --shadow: 0 22px 60px #020F1570;
+  --veil: #040F14A1;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]), [data-theme="system"] {
+    color-scheme: dark;
+  --ink: #FFF3DB;
+  --muted: #BED1C4;
+  --page: #102121;
+  --paper: #1B3230;
+  --line: #38514B;
+  --subtle: #203B36;
+  --green: #A3DEB6;
+  --primary: #99D7AD;
+  --on-primary: #113B2F;
+  --sage: #294B3D;
+  --warm: #503B25;
+  --warn: #FFD197;
+  --danger: #FFB3A4;
+  --danger-bg: #4C2D29;
+  --destructive: #F7AA9C;
+  --on-destructive: #421B18;
+  --info: #B5D6F1;
+  --info-bg: #203D50;
+  --focus: #FFC679;
+  --sidebar: #0B1B21;
+  --sidebar-text: #ECF1DA;
+  --sidebar-active: #254B41;
+  --sidebar-selected: #FFE3AA;
+  --chart-green: #8DCCAC;
+  --chart-amber: #F0AF68;
+  --shadow: 0 22px 60px #020F1570;
+  --veil: #040F14A1;
+  }
+}

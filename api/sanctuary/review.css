@@ -1,0 +1,98 @@
+.g-eye{--icon:url(Icons/eye.svg)}
+.g-chevron{--icon:url(Icons/chevron.svg)}
+.g-timer{--icon:url(Icons/timer.svg)}
+#atlasMap .homePin{display:flex;align-items:center;gap:5px;white-space:nowrap;z-index:2;font-weight:700;box-shadow:0 2px 10px #17402c22;transform:translate(-16px,-50%)}
+#atlasMap .homePin .glyph{margin:0;width:17px;height:20px}
+.medal{display:inline-grid;place-items:center;flex:none;width:46px;height:46px;border-radius:50%;background:var(--sage);color:var(--mint)}
+.sanctuary .medal .glyph,#devicePower .glyph{margin:0}
+#groups .groupRow{display:flex;gap:16px;align-items:center;width:100%;padding:22px 0;border:none;border-top:1px solid var(--line);border-radius:0;background:none;margin:0;white-space:normal;font-size:17px}
+#groups .groupRow:hover{background:var(--subtle)}
+.groupRow>span:nth-child(2){flex:1}
+.groupRow .tag,.activityTip .tag,#speedFlow .tag{display:block;font-weight:400;font-size:14px}
+#groups .g-chevron{width:17px}
+.activityTip{display:flex;align-items:center;gap:16px;margin-top:24px}
+#devicePower{display:flex;align-items:center;gap:20px}
+#deviceDialog{width:min(942px,95vw);padding:clamp(20px,3vw,40px)}
+#deviceDialog>.grid{grid-template-columns:minmax(0,41fr) minmax(0,54fr);gap:5%;margin:28px 0 22px}
+#deviceDialog .discoveryCard{border-radius:18px;overflow:hidden;background:var(--sage)}
+#deviceDialog .picture{width:100%;aspect-ratio:1.65;object-fit:cover}
+.discoveryCard>div{padding:24px}
+.discoveryCard p{margin-bottom:0}
+#deviceDialog footer{justify-content:flex-end;border-top:1px solid var(--line);padding-top:20px}
+#discover{margin-right:auto}
+#registerDevice{display:flex;flex-direction:column;gap:22px}
+#registerDevice label,#deliveryTest label{font-weight:700}
+#registerDevice :is(input,select),#testRecipient{height:56px;font:400 16px DM;padding:0 16px;margin-top:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;width:100%;color:var(--ink)}
+
+#members .deviceActions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 24px}
+#members .deviceActions button{font-size:14px;padding:6px 10px}
+#deviceDetail{margin-bottom:20px}
+#groupDialog h2,#deviceDialog h2,#deliveryTest h2{padding-right:44px}
+#deliveryTest .testText:not(:empty){background:var(--sage);border-radius:18px;padding:20px}
+#speedFlow .item:has(.g-upload) .medal,#speedFlow b .medal:has(.g-timer){background:var(--warm)}
+#speedFlow .item .g-upload{background:var(--amber)}
+#speedFlow .item>div{font-weight:700}
+#speedFlow b .medal{margin-right:12px;vertical-align:middle}
+.speedStep{display:flex;gap:12px;align-items:center;margin:20px 0;font-size:15px}
+.speedStep small{margin-left:auto}
+.speedStep .medal{height:32px;width:32px;background:var(--card)}
+.speedStep .glyph{width:18px;background:white}
+.speedStep.current{font-weight:700}
+.speedStep:is(.current,.done) .medal{background:var(--solid);color:white}
+#common .tag{display:flex;align-items:center;gap:10px;margin-top:6px}
+.selectionDots{display:inline-flex;flex-wrap:wrap;gap:4px;max-width:120px}
+.selectionDots i{height:11px;width:11px;border-radius:3px;background:var(--line)}
+.selectionDots .chosen{background:var(--mint)}
+#boundaries h2:has(.chip){display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+#boundaries h2 .chip{margin:0;font:700 13px/1.25 DM;padding:6px 16px}
+.timeTrack{height:46px;background:var(--cream);border-radius:24px;position:relative;margin:68px 12px 18px}
+.timeTrack>.g-sun{position:absolute;left:75%;top:50%;transform:translate(-50%,-50%);color:var(--amber)}
+.timeSpan{position:absolute;inset-block:1px;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:22px;background:var(--solid);color:white;font-weight:700;white-space:nowrap}
+.timeMark{position:absolute;top:50%;width:22px;height:22px;transform:translate(-50%,-50%);border:3px solid var(--solid);border-radius:50%;background:var(--card)}
+.timeMark b{position:absolute;left:50%;bottom:40px;transform:translateX(-50%);white-space:nowrap;font-size:14px}
+.timeAxis{display:grid;grid-template-columns:1fr 2fr 2fr 2fr 1fr;text-align:center;color:var(--soft);font-size:14px}
+.timeAxis span:first-child{text-align:left}
+.timeAxis span:last-child{text-align:right}
+@media(max-width:767px){
+ #deviceDialog>.grid{grid-template-columns:1fr;gap:14px}
+ #deviceDialog .discoveryCard{display:flex;align-items:center}
+ #deviceDialog .picture{width:32%;height:130px}
+ .discoveryCard>div{padding:10px}
+ .discoveryCard p,.discoveryCard .glyph,.timeMark b{display:none}
+ #registerDevice{gap:10px}
+ #groups .groupRow{gap:8px}
+ .timeAxis{font-size:11px}
+ .timeSpan{font-size:11px}
+ .timeSpan .glyph{display:none}
+ #common .tag{flex-wrap:wrap}
+ #atlasMap .homePin{font-size:10px}
+}
+
+.g-plus{--icon:url(Icons/plus.svg)}
+#addDevice .glyph,#discover .glyph,#deviceExample .glyph,#demoToggle .glyph{margin:0 0 0 14px;width:18px}
+.deviceGrid>section>.line{justify-content:flex-start}
+#registerDevice select,#testRecipient{appearance:none;background-image:url(Icons/chevrondown.svg);background-repeat:no-repeat;background-position:right 14px center;background-size:18px;padding-right:40px}
+#registerDevice select#recentIP{background-color:var(--subtle);background-image:url(Icons/refresh.svg);background-repeat:no-repeat;background-position:right 14px center;background-size:18px}
+#registerDevice #friendlyName{background-image:url(Icons/edit.svg);background-position:right 14px center;background-repeat:no-repeat;background-size:18px;padding-right:40px}
+#storeDevice:disabled{background:var(--line);color:var(--soft);opacity:1}
+#deviceDialog #storeDevice:enabled{background:var(--solid);color:white}
+#deviceDialog #deviceError:empty{display:none}
+
+/* Dashboard access */
+#accessSettings{margin-top:var(--section-gap,24px)}
+#accessSettings .chip{vertical-align:middle;margin-left:6px}
+#accessSettings select{width:100%;max-width:320px;display:block;border-radius:12px;margin-top:8px;min-height:46px;font:400 16px DM}
+#accessSettings #setPin .line{justify-content:flex-end}
+#accessSettings [role=status]:empty,#sessionError:empty{display:none}
+#sessionError{color:var(--amber)}
+#lockedOptions{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+#login .line input{flex:1;min-width:100px}
+#unlockPin{letter-spacing:.4em}
+#login form .line{margin-top:8px}
+#rail #menu{box-shadow:0 8px 30px #092e2833}
+#rail #menu #signOut{border-top:1px solid var(--line);border-radius:0;margin-top:6px}
+#rail #avatar:hover,#rail #avatar[aria-expanded=true]{outline:2px solid #ffeac0;outline-offset:3px}
+
+
+body:not([data-local-preview]) #previewInfo,body[data-local-preview] :is(#signin,#keyHelp,#logout,#accessSettings,#signOut){display:none}
+#previewInfo{margin-top:var(--section-gap,24px)}

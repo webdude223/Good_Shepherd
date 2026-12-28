@@ -32,10 +32,12 @@ def summarize(rows, devices, now=None):
             continue
         ip = address(row.get("client"))
         client = clients.setdefault(ip, dict(address=ip, name=names.get(ip) if ip else None,
-            queries=0, blocked=0, threats=0, last_minute=0, last_seen=0))
+            minutes=[0]*15, denied=[0]*15, queries=0, blocked=0, threats=0, last_minute=0, last_seen=0))
         slot = 14 - int(age // 60)
         reason = row.get("reason")
         hit = reason in BLOCKS
+        client["minutes"][slot] += 1
+        client["denied"][slot] += hit
         buckets[slot] += 1
         blocked[slot] += hit
         client["queries"] += 1
@@ -43,7 +45,7 @@ def summarize(rows, devices, now=None):
         client["threats"] += reason == "FilteredSafeBrowsing"
         client["last_minute"] += age < 60
         client["last_seen"] = max(client["last_seen"], int(stamp.timestamp()))
-    return dict(queries=buckets, blocked=blocked, capped=len(rows) >= LIMIT, skipped=skipped,
+    return dict(limit=LIMIT, sampled=now.isoformat(), queries=buckets, blocked=blocked, capped=len(rows) >= LIMIT, skipped=skipped,
                 clients=sorted(clients.values(), key=lambda c: -c["queries"]))
 
 

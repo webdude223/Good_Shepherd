@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Good Shepherd by Digital Sovereignty</title>
+<script src="/sanctuary/appearance.js"></script>
+<link rel="stylesheet" href="/server/console.css">
+<link rel="stylesheet" href="/sanctuary/themes.css">
+<script defer src="/server/console.js"></script>
+<script defer src="/server/map.js"></script><script defer src="/server/home.js"></script><script defer src="/server/family.js"></script><script defer src="/server/visuals.js"></script><script defer src="/server/interactions.js"></script><script defer src="/server/brands.js"></script><script defer src="/server/controls.js"></script><link rel="stylesheet" href="/sanctuary/theme.css">
+<link rel="stylesheet" href="/sanctuary/ads.css">
+<link rel="stylesheet" href="/sanctuary/adult.css">
+<link rel="stylesheet" href="/sanctuary/locks.css">
+<link rel="stylesheet" href="/sanctuary/review.css">
+<link rel="stylesheet" href="/sanctuary/v2.css">
+<link rel="stylesheet" href="/sanctuary/rules.css">
+<link rel="stylesheet" href="/sanctuary/journey.css">
+<script defer src="/sanctuary/app.js"></script>
+<script defer src="/sanctuary/v2.js"></script>
+<script defer src="/sanctuary/rules.js"></script>
+<script defer src="/sanctuary/directory.js"></script>
+<script defer src="/boundaries.js"></script><script defer src="/sanctuary/planner.js"></script>
+<script defer src="/sanctuary/Motion/scenes.js"></script>
+<script defer src="/sanctuary/Motion/player.js"></script>
+<script defer src="/sanctuary/journey.js"></script>
+<script defer src="/sanctuary/session.js"></script></head>
+<body class="sanctuary">
+<header><div class="wrap line">
+  <div class="brand"><span class="crook" aria-hidden="true"></span><div>Good Shepherd<span class="byline">by Digital Sovereignty</span></div></div>
+  <button id="menuOpen" aria-controls="rail" aria-expanded="false">☰ Menu</button><div class="line topActions"><h1 id="pageTitle">Overview</h1><button id="serverDot" class="quiet">Local server</button><button id="topAction" class="quiet"></button><button id="guide" title="Definitions" aria-label="Definitions"></button><button id="topBell" aria-label="Notifications"></button><button id="talk" class="primary" data-go="assistant" hidden>Talk to AI</button><button id="logout" title="Lock this tab. Your network stays online." hidden>Lock</button>
+</div>
+</div></header>
+<main class="wrap">
+<section id="login">
+  <small id="sessionLabel">Local administration</small>
+  <h1 id="loginTitle">Welcome back</h1>
+  <p id="keyHelp">Run <b>Open Server.command</b> in Server Controls to copy the owner key. Paste it below to sign in.</p>
+  <form id="signin"><label for="key">Owner key</label>
+    <div class="line"><input type="password" id="key" required autocomplete="off" placeholder="Paste owner key"><button class="primary" id="enterKey">Sign in</button></div>
+  </form>
+  <form id="pinLogin" hidden><label for="unlockPin">Six-digit PIN</label>
+    <div class="line"><input type="password" id="unlockPin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required><button class="primary">Unlock</button></div>
+  </form>
+  <p id="sessionError" role="status"></p>
+  <div class="line" id="lockedOptions" hidden><button id="useKey">Use owner key</button><button id="lockedLogout">Log out</button></div>
+</section>
+<p id="notice" role="status"></p>
+<div id="workspace" hidden>
+  <button id="railShade" aria-label="Close navigation" hidden></button>
+<nav id="rail" aria-label="Applications"><div class="brand"><span class="crook" aria-hidden="true"></span><div>Good Shepherd<span class="byline">by Digital Sovereignty</span></div></div>
+<small>My home</small>
+<button data-page="overview" aria-current="page">Overview</button>
+<button data-page="adguard" >Ads &amp; trackers</button>
+<button data-page="vpn" >VPN</button>
+<button data-page="shepherd" >My devices</button>
+<button data-page="speed" >Speed test</button>
+<button data-page="inbox" id="railAlerts">Notifications</button>
+<small>Personal</small>
+<button data-page="boundaries" >Internet boundaries</button>
+<button data-page="adult" >Adult filter</button>
+<button data-page="assistant" >Ask Good Shepherd</button>
+<button data-page="help" >Help &amp; terms</button>
+<button data-page="apps" >Settings</button>
+<div class="account" hidden id="account"><button id="avatar" aria-label="Account menu" aria-expanded="false" aria-controls="menu" title="Account menu">Account</button>
+    <button id="profileLink" title="Account settings"><strong id="railName"></strong><span>Administrator</span></button><div id="menu" hidden><b id="accountName"></b><button id="editProfile">Account settings</button><button data-go="apps">Settings</button><button id="signOut">Log out</button></div></div></nav>
+<div class="tools"><small id="stamp"></small><button id="refresh" title="Update readings on this page without reloading or signing out">Refresh page data</button></div><div id="v2Panel" hidden><button id="v2Back" class="quiet"></button><div id="v2Body"></div></div><div id="overview">
+<div class="welcome"><h2 id="greeting">Welcome home.</h2><p id="homeStatus" hidden></p><button class="primary" id="homeAction" hidden></button></div>
+<button id="pick" hidden>Choose widgets</button><div id="choices" hidden></div>
+<div id="widgets">
+<section data-widget="AdGuard"><div class="line"><h2>Web activity</h2><span id="reportPeriod"></span></div>
+<div id="homeStats">Waiting for AdGuard…</div><button hidden id="chartDemo">See sample</button>
+<div class="line foot"><span>One website can make many requests.</span><button class="quiet" data-view="addresses">See activity →</button></div></section>
+<section data-widget="AI Admin" class="sage"><b data-icon="spark">Local assistant</b><h2>How can I help?</h2><p>Ask about a device, a rule or a connection.</p>
+<button id="suggestion">Is everything working?</button>
+<form id="quickAsk" class="line"><input required aria-label="Ask Good Shepherd" maxlength="400" placeholder="Ask a question…"><button class="primary" aria-label="Send question">↑</button></form></section><section data-widget="Boundaries" class="shortcut"><button data-go="boundaries" data-icon="moon">Boundaries</button><h2 id="boundaryCount">Checking…</h2><p>Review your rules</p></section>
+<section data-widget="Adult filter" class="shortcut"><button data-go="adult" data-icon="leaf">Adult filter</button><h2 id="adultTitle">Checking…</h2><p>Open your safeguards</p></section>
+<section data-widget="Connected devices" class="shortcut"><button data-go="shepherd" data-icon="devices">My devices</button><h2 id="inventory">Checking…</h2><p>View devices</p></section>
+<section data-widget="Alerts" class="shortcut"><button data-go="inbox" data-icon="bell">Notifications</button><h2 id="alertCount">Checking…</h2><p>Open notifications</p></section>
+<section data-widget="VPN" class="shortcut"><button data-go="vpn" data-icon="tunnel">VPN</button><h2>Local test only</h2><p>View local test</p></section>
+</div><div hidden><p id="firstAlert"></p><p id="vpnSummary"></p><h2 id="dnsTitle">DNS protection</h2></div></div><section id="connect" hidden><h2>Connect AdGuard</h2><p>Use your AdGuard login for live DNS information and filter controls.</p>
+    <form id="aghForm" class="line"><input id="user" required autocomplete="username" placeholder="Username" aria-label="AdGuard username"><input id="pass" required type="password" placeholder="Password" aria-label="AdGuard password" autocomplete="current-password"><button>Connect</button></form>
+  </section><div id="adguard" hidden>
+<div class="grid dnsGrid">
+  <section class="caught">
+    <div class="line"><h2>What the filter caught</h2><span class="chip" id="dnsPeriod"></span></div>
+    <div id="dnsTotals"></div>
+    <p>A single page can ask for several ads or trackers.<br><span>A block doesn’t mean someone tried to attack you.</span></p>
+  </section>
+  <section class="sage blockingCard">
+    <img class="picture" alt="" src="/sanctuary/Art/swallow.png">
+    <div class="blockingTitle" data-icon="shieldcheck"><h2 id="guardLabel">Checking…</h2></div>
+    <p>AdGuard checks website addresses<br> on devices that use it.</p>
+    <button role="switch" aria-label="AdGuard protection" aria-checked="false" id="guardPower" disabled>Checking…</button>
+    <div id="guardHint" role="status"></div>
+  </section>
+  <section class="frequentCard">
+    <div class="line"><h2>Most frequently blocked</h2><button class="quiet" data-view="addresses">All activity <i data-icon="arrow"></i></button></div>
+    <div id="frequent"></div><div id="threatCounts"></div>
+  </section>
+  <section class="filterControls">
+    <div class="line"><h2>Filter controls</h2><button class="quiet" data-story="guard">See example <i data-icon="arrow"></i></button></div>
+    <button class="route" id="threatsOpen" data-icon="shield" disabled><span>Malware &amp; phishing<small>Check for known harmful sites.</small></span><b id="safeLabel">Checking…</b></button>
+    <button class="route" id="listsOpen" data-icon="filter"><span>Filtering lists<small id="listLabel">Check list status and rule counts.</small></span></button>
+    <button class="route" id="freshSample" data-icon="refresh"><span>Check for new activity<small>Collect a fresh sample.</small></span></button>
+    <a class="route appLink" data-icon="settings" href="http://127.0.0.1:3080/" target="_blank" rel="noreferrer"><span>AdGuard tools<small>Manage lists and settings.</small></span></a>
+  </section>
+</div>
+</div>
+<div id="addresses" hidden>
+<section class="sage line dnsIntro" data-icon="globe"><div><h2>What your devices asked for</h2><p>These are address lookups, including background activity from apps.</p></div><button data-story="guard">How it works <i data-icon="book"></i></button></section>
+<div class="grid"><section><div class="line"><h2>Most requested</h2><small class="addressPeriod"></small></div><div id="popular"></div></section><section><div class="line"><h2>Most blocked</h2><small class="addressPeriod"></small></div><div id="denied"></div></section></div>
+<section><div class="line"><div><h2>Recent lookups</h2><p>Request a 15-minute sample to check the latest activity.</p></div><button class="primary" id="sample">Collect a sample <i data-icon="refresh"></i></button></div><p id="dnsNote" role="status"></p><div id="network"></div><button id="requests">Show latest 25</button><div id="domains"></div></section>
+<details><summary>Detailed trends · <span id="protection">DNS protection</span></summary><div id="dnsStats"></div></details>
+</div>
+<div id="vpn" hidden>
+<div class="grid routeGrid"><section class="atlas"><div class="line"><h2 id="routeTitle">Choose a VPN location</h2><span class="chip">Location preview</span></div>
+<div id="atlasMap"></div><div class="line"><span>Example locations</span><button data-view="places">All locations</button></div></section>
+<section id="destination"></section></div><div class="line strip"><h2 id="quickTitle">Quick connections</h2><button class="quiet" data-view="places">See all cities →</button></div><div id="quickCities" class="cityGrid"></div>
+</div>
+<div id="places" hidden>
+<section class="sage line"><div><h2>Where would you like to connect?</h2><p>Illustrated previews only. Selecting a city won’t route your browsing.</p></div><button data-view="vpn">Back to map</button></section><div id="placesGrid" class="cityGrid"></div>
+</div>
+<div id="lab" hidden>
+<section class="feature"><div><span class="chip caution">Local test only</span><h2>This Mac is outside the VPN.</h2><p>The test connection runs on this Mac. Your browsing still goes through your regular internet connection.</p><button data-story="vpn" class="primary">What can my provider see?</button><div id="vpnControls"><button id="vpnPower" disabled>Start</button><p id="vpnInfo" hidden></p></div></div><img class="picture" alt="" src="/sanctuary/Art/tunnel.png"></section>
+<div class="grid two"><section><h2>Where your traffic goes</h2><p>Your browsing route</p><div class="journey"><span data-icon="laptop">This Mac</span> → <span data-icon="router">Home router</span> → <span data-icon="globe">Internet</span></div><hr><p>Test connection</p><h2 id="vpnState">Checking…</h2><p>Two programs on this Mac</p><p id="vpnInfoExtra"></p></section>
+<section><h2>Connection details</h2><p>Local round trip</p><h2 id="roundtrip"></h2><hr><p>Internet plan</p><h2 class="planDisplay"></h2><button data-go="speed">Run a speed test</button></section></div>
+<details><summary>Test map, addresses and transfer speeds</summary><section class="mapPanel"><canvas id="map" aria-label="VPN endpoint map"></canvas><small id="mapMode">Local test</small></section><section class="line"><div><h2 id="mapTitle">Local VPN test</h2>
+      <p id="mapNote">Both ends of this test are on this Mac. Your browser still uses your regular connection.</p></div>
+      <button id="locate">Show my location</button></section><section><div class="line"><h2>How fast is my connection?</h2></div>
+    <div class="columns tests"><div><b>Internet from your provider</b><div id="internetRate"></div><button id="internetTest">Run speed test</button></div>
+    <div><b>Local VPN tunnel</b><div id="tunnelRate"></div><button id="tunnelTest">Test VPN speed</button></div></div>
+    <button data-story="speed">What do these speeds mean?</button><p id="comparison"></p><p role="status" id="testing"></p></section><p>Test client 10.77.0.2 · Test server 10.77.0.1</p></details>
+</div>
+<div id="speed" hidden>
+<div id="speedFlow"></div><details id="speedHistory"><summary>Speed history and connection checks</summary><section><div class="line"><h2>Internet speed over time</h2></div>
+      <button id="sampleSpeeds">Show sample history</button><p id="sampleCaption" class="warn"></p><div id="historyPlot"></div><div class="line"><p id="historyNote"></p>
+      <label>Show <select id="range"><option value="1">24 hours</option><option value="7" selected>1 week</option><option value="30">1 month</option><option value="90">3 months</option><option value="180">6 months</option><option value="365">1 year</option><option value="0">All time</option></select></label></div></section><section><div class="line"><h2>Connection dropouts</h2><button id="watch" disabled>Internet checks</button></div><p id="watchNote"></p><div id="dropouts"></div></section></details>
+</div>
+<div id="shepherd" hidden>
+<div class="grid deviceGrid"><section><img class="picture" alt="" src="/sanctuary/Art/room.png"><h2 id="deviceHeading">Your devices</h2><p id="deviceText">Give each device a familiar name and choose a group.</p><div class="line"><button class="primary" id="addDevice">Add a device</button><button id="demoToggle">Show sample devices</button></div><hr><h2>How activity appears</h2>
+<div class="activityTip"><span class="medal" data-icon="devices"></span><div><b>Save a device to a group.</b><span class="tag">Start with the one you use most.</span></div></div>
+<div class="activityTip"><span class="medal" data-icon="refresh"></span><div><b>Check for recent activity.</b><span class="tag">AdGuard can report the addresses it looked up.</span></div></div></section>
+<div><section><div class="line"><h2>Your groups</h2><span class="chip" id="savedCount"></span></div><div id="groups"></div></section><section class="sage"><h2 data-icon="eye"><span id="monitorState">Monitoring</span></h2><p>Pausing stops new activity records and DNS alerts. Your devices stay online.</p><button id="devicePower">Monitor devices</button></section></div></div>
+<div id="deviceRecent"></div><section id="trafficCard"><div class="line"><h2>Requests over time</h2><button id="openDirectory">Device directory</button></div><p id="seriesNote"></p><div id="legend" class="line"></div><canvas id="trafficPlot" height="235" aria-label="Requests by device group"></canvas><p id="insight"></p><details><summary>Chart values</summary><div id="chartValues"></div></details></section>
+<section id="deviceAlerts"><div class="line"><h2>Device alerts</h2><span class="chip">When sampled</span></div>
+<p>Choose which address requests need your attention. Each limit is checked separately for each device.</p>
+<form id="limits"><div class="grid two"><div>
+<label class="vLine"><span data-icon="devices">New or unfamiliar addresses</span><input type="checkbox" id="unknown"></label>
+<label class="vLine"><span data-icon="history">Unusual request volume</span><input type="checkbox" id="volume"></label>
+<label class="vLine"><span data-icon="ban">Repeated blocks</span><input type="checkbox" id="repeated"></label>
+<div class="vLine"><span data-icon="shield">Security flags</span><b class="chip">Always on</b></div>
+<div class="vLine"><span data-icon="eye">Changes in device behavior</span><b class="chip caution">Planned</b></div></div>
+<div><details><summary>Advanced settings</summary><label class="vField">Requests per minute<input type="number" id="burst" min="1" max="500" required></label><label class="vField">Blocks in 15 minutes<input type="number" id="blocks" min="1" max="500" required></label></details>
+<p class="vNotice">An update can cause a spike. Review the device before deciding what to do. Safe Browsing flags always trigger alerts when sampled.</p></div></div>
+<div class="vLine vFooter"><span id="limitState" role="status"></span><button type="reset">Cancel</button><button class="primary">Save alerts</button></div></form></section><button class="monitorLink">Network activity</button>
+</div>
+<div id="boundaries" hidden>
+<section class="ruleLink"><div><h2>Rules &amp; exceptions</h2><p>Always block or allow individual websites across your network.</p></div><button id="rulesOpen" data-icon="sliders">Manage website rules</button></section>
+<div class="grid two"><section><h2>Website groups</h2><p>Choose the sites to include in a manual pause.</p><div id="override" role="group" aria-label="Website restrictions"><button data-mode="block" data-icon="pause">Block selected</button><button data-mode="allow" data-icon="check">Allow all</button><button data-mode="normal" data-icon="clock">Follow schedule</button></div>
+<p id="overrideInfo" class="note"></p><div id="common"></div><p id="liveBlocks" role="status"></p><div class="actions"><button id="cancelGroups">Cancel</button><button class="primary" id="applyBlocks" disabled>Save settings</button></div></section>
+<section><img class="picture" alt="" src="/sanctuary/Art/night.png"><div class="line"><h2>Manual pause</h2><span class="chip caution" id="draftLabel">Checking</span></div><div class="line pauseCounts"><div><h2 id="activeTotal">—</h2>Blocked now</div>→<div><h2 id="selectedTotal">—</h2>Selected sites</div></div><p>AdGuard keeps its current settings until you apply your selection.</p><button class="primary" id="reviewBtn">Review selection →</button></section></div>
+<section><div class="line"><h2>Nightly schedule <span class="chip caution">Preview only</span></h2><button id="editSchedule">Edit preview</button></div><p id="scheduleText">See how the hours would look in your day. Nothing changes automatically.</p><div id="timeline"></div><div id="sites"></div></section>
+<section class="blackout"><div class="line"><h2>Internet blackout <span class="chip caution">Coming later</span></h2><span data-icon="moon">Whole network</span></div><p>A future quiet period for all internet traffic in and out of your network. This example does not shut off the router.</p><div id="blackoutTimeline"></div></section>
+<section class="vHero"><div><span class="chip caution">Local preview</span><h2>Rules by device group</h2><p>Try different hours and daily limits for the devices in each group.</p><button id="openPlanner" class="primary">Explore group rules</button> <button data-go="activity">Activity</button></div><img alt="" src="/sanctuary/Art/gate.png"></section>
+</div>
+<div id="review" hidden>
+<section><button class="quiet" data-view="boundaries">← Internet boundaries</button><h2 id="reviewTitle">Review your selection</h2><p id="reviewStatus"></p><div class="grid two"><div id="reviewTable"></div><section class="sage"><h2>What to expect</h2><h3>Which devices?</h3><p>All devices using this AdGuard service.</p><h3>How long?</h3><p>Manual pauses stay in place until you change the rules and sync again.</p><h3>What about schedules?</h3><p>Preview hours never start or stop a pause.</p></section></div><div class="actions"><button data-view="boundaries">Back to draft</button><button class="primary" id="confirmSync">Continue to confirm</button></div></section>
+</div>
+<div id="adult" hidden>
+  <div class="grid filterGrid">
+    <section class="feature gate">
+      <div>
+        <h2 id="filterState">Checking…</h2>
+        <p id="filterNote"></p>
+        <button id="toggle" class="primary" disabled>Review setup</button>
+      </div>
+      <img class="picture" alt="" src="/sanctuary/Art/gate.png">
+    </section>
+    <section class="unlockWindow">
+      <h2>Unlock window <i data-icon="clock"></i></h2>
+      <p id="zoneLabel"></p><h2 id="timeLabel">—</h2><p id="timeNote"></p>
+      <button id="editHours" class="quiet">Edit hours</button>
+    </section>
+  </div>
+  <div id="filterSettings" hidden>
+    <div class="grid filterGrid">
+      <div class="filterStack">
+        <section class="blocklist">
+          <div class="line"><h2>Personal blocklist</h2>
+            <button id="viewBlocklist" class="quiet" aria-controls="domainRows" aria-expanded="false">View blocklist</button>
+          </div>
+          <p>AdGuard keeps these sites blocked until you remove them.<br>You can only remove a site while the filter is off.</p>
+          <form class="line" id="adultSite">
+            <label class="blockField"><i data-icon="globe"></i><input id="adultDomain" required aria-label="Website to block" placeholder="example.org"></label>
+            <button>Add website</button>
+            <p id="adultSiteNote" role="status"></p>
+          </form>
+          <div id="domainRows" hidden></div>
+        </section>
+        <section class="sage accountability">
+          <div class="line"><h2>Accountability</h2><span id="contactCount"></span></div>
+          <p>Choose someone you trust to hear about filter changes.<br>Try a practice run first. It won’t send any messages.</p>
+          <div class="filterActions"><button id="contactLink">Manage contacts</button>
+            <button id="practice" class="quiet">Try a practice run</button>
+          </div>
+        </section>
+      </div>
+      <section class="safeguards">
+        <h2>Safeguards</h2>
+        <p>Choose these when you turn on the filter.</p>
+        <div id="safetyTiles"></div><p id="switchFeedback" role="status"></p>
+        <div class="filterActions">
+          <button class="quiet" id="editSafeguards" data-view="setup">Review safeguards</button>
+          <button class="quiet" id="reviewLocks" hidden>Review active safeguards</button>
+        </div>
+      </section>
+    </div>
+    <details><summary>Protection details</summary><p id="currentLocks"></p><pre id="terminal"></pre></details>
+  </div>
+  <blockquote id="verse" hidden></blockquote>
+</div>
+<div id="setup" hidden><section class="setupCard"><span id="setupStatus" class="chip caution"></span>
+<button class="quiet" data-view="adult">← Adult filter</button><h2>Choose your safeguards</h2><p>These optional checks apply when you turn protection on. Saved settings stay locked while it’s on.</p>
+<div class="grid two lockColumns"><div><h2>Turning the filter off</h2><p>Choose what you’ll need before making a change.</p><section><div class="line lockHeading"><h2 data-icon="clock">Time lock</h2><button type="button" class="slider" id="armtimed" aria-label="Time lock" role="switch" aria-checked="false"></button></div><p id="lockHours"></p><details><summary>Edit hours</summary><p id="zone"></p><form class="line" id="windowForm"><label>From<input type="time" id="start" required></label><label>Until<input type="time" id="end" required></label><label>Repeat<select id="repeat"><option value="daily">Every day</option><option value="weekly">Weekly on selected days</option></select></label><div id="weekdays"></div><div class="saveRow"><button>Save setting</button></div></form></details></section><section><div class="line lockHeading"><h2 data-icon="key">Partner password</h2><button type="button" class="slider" id="armhasPartner" aria-label="Partner password" role="switch" aria-checked="false"></button></div><p id="passwordState"></p>
+<details><summary>Set password</summary><p>Use a word your partner will remember. It cannot be reset while the filter is on.</p><form id="passwordForm" autocomplete="off"><div class="line"><label>Partner password<input id="partnerNew" type="password" maxlength="128" autocomplete="new-password" required></label>
+<label>Repeat password<input id="partnerRepeat" type="password" required maxlength="128" autocomplete="new-password"></label></div><button type="button" id="revealNew">Show passwords</button> <button>Save password</button><p role="status"></p></form></details></section><section><div class="line lockHeading"><h2 data-icon="map">Location lock</h2><span class="chip" id="locationStatus">Not set</span><button type="button" class="slider" hidden id="armgeo" aria-label="Location lock · mobile preview" role="switch" aria-checked="false"></button></div><p>Preview only. Your phone won’t be checked when you unlock.</p>
+<details><summary>Preview location</summary><p id="networkLookup" hidden>Find the distance using your saved network address. <button type="button" id="findNetwork">Calculate distance</button></p><form id="placeForm"><label class="liveOpt"><input type="checkbox" id="liveMap"> Live street map</label><p id="privacyMap">Optional. As you type, US street addresses go to the Census Bureau. OpenStreetMap receives map coordinates.</p><label>Unlock address<input id="geoAddress" maxlength="250" placeholder="Street, city, state, ZIP"></label>
+<button type="button" id="geoPin">Use my current location</button><p id="mapResult" aria-live="polite"></p><div id="geoMap"></div>
+<p id="distance"></p><button>Save location</button> <button type="button" id="clearLocation">Clear location</button><p role="status"></p></form></details></section></div><div class="practiceSide"><section class="sage"><i data-icon="heart"></i><h2>A private practice run</h2><p>Send a real test to a saved partner. Ask them to confirm it arrived.</p><button id="tryPractice">Test delivery</button></section><section><div class="line lockHeading"><h2 data-icon="group">Accountability <span id="count"></span></h2><button type="button" class="slider" id="armnotifyPartners" aria-label="Accountability" role="switch" aria-checked="false"></button></div><strong id="contactSummary"></strong><details><summary>Manage contacts</summary><div id="contactManager"><button id="add">+ Add new person</button><p id="delivery"></p><div id="people"></div>
+    <form id="person" hidden><label>Name (optional)<input id="name" maxlength="80"></label><label>Email<input id="email" type="email" maxlength="254"></label><label>Mobile number<input id="phone" type="tel" placeholder="555-444-8787" aria-describedby="phoneHint"><small id="phoneHint">Ten digits use +1. For other countries, include + and the country code.</small></label><label>Photo (optional)<input type="file" id="photo" accept="image/jpeg,image/png,image/webp"></label><button type="button" id="discard">Cancel</button> <button>Save person</button><p id="personNote"></p></form></div></details></section></div></div><div class="actions previewFooter"><small data-icon="lock">Protection changes only after confirmation.</small><button data-view="adult">Back to filter</button><button class="primary" id="reviewActivation">Review activation →</button></div></section>
+</div>
+  <dialog id="locks"><h2>Turn on adult content filtering</h2>
+<p>Choose the safeguards you want. Once enabled, these choices stay locked until protection is turned off.</p>
+<form id="lockForm" autocomplete="off">
+<fieldset><legend><label><input type="checkbox" id="timed" role="switch"> Time lock</label></legend><div hidden></div></fieldset>
+<fieldset><legend><label><input type="checkbox" id="geo" role="switch"> Location lock · preview</label></legend><div hidden></div></fieldset>
+<fieldset><legend><label><input type="checkbox" id="notifyPartners" role="switch"> Accountability</label></legend><div hidden></div></fieldset>
+<fieldset><legend><label><input type="checkbox" id="hasPartner" role="switch"> Partner password</label></legend><div hidden></div></fieldset>
+<p role="status" id="lockNote"></p><div class="actions"><button type="button" id="cancelLocks">Cancel</button><button class="primary">Continue →</button></div></form></dialog>
+<dialog id="unlockPartner"><h2>Partner confirmation</h2><form method="dialog"><label>Have your partner enter their password<input type="password" id="partnerKey" required maxlength="128" autocomplete="off"></label>
+<button type="button" id="revealKey">Show password</button><div class="actions"><button value="cancel" formnovalidate>Cancel</button><button value="unlock" class="primary">Unlock</button></div></form></dialog>
+<dialog id="prompt"><h2 id="promptTitle"></h2><div id="promptText"></div><form method="dialog" class="line"><button value="no" autofocus>No</button><button value="yes" id="yes">Yes</button></form></dialog>
+<div id="assistant" hidden>
+<div class="grid assistantGrid"><div><section id="chat"><div class="line"><h2>Chat</h2><button id="newChat">New chat +</button></div><div id="conversation"><div id="answer" role="log"></div><div id="chatWelcome"><div><img class="sheepdog" alt="" src="/sanctuary/Sheepdog/listening.png"></div><h2>What’s on your mind?</h2><p>Ask about a device, a setting or a connection. You decide which changes to approve.</p></div>
+      <div class="chips"><button>Is everything working?</button><button>What can you do?</button><button>Daily report</button><button>Any alerts?</button></div>
+      <form id="ask" class="line"><input id="question" maxlength="400" required autocomplete="off" placeholder="Message your AI administrator…" aria-label="Message your AI administrator"><button class="primary">Send</button></form>
+    </div></section><p id="subHelp" class="blip"></p><section id="log" hidden></section><section id="notifications" hidden><h2>Open alerts</h2><div id="alerts"></div></section><div id="approvals" hidden><p>Only you can approve changes. Review proposals within five minutes.</p><div id="queue"></div></div></div>
+<div><section class="sage"><img class="picture" alt="" src="/sanctuary/Art/bird.png"><b id="aiState"></b><h2>You decide what changes.</h2><p>Ask for a network check or propose a change. You can review changes before saving.</p><button data-story="ai" class="quiet">See an example</button></section><section><h2>Activity</h2><div class="line sub"><button data-sub="chat">Chat</button><button data-sub="log">AI log</button><button data-sub="notifications">Notifications</button><button data-sub="approvals">Approvals <span id="badge"></span></button></div><div id="aiSummary"></div></section></div></div>
+</div>
+<div id="inbox" hidden>
+<section class="inboxPanel"><div class="line"><button id="showAlerts">Open alerts</button><button id="showApprovals">Approvals</button><button class="quiet" data-go="activity">Activity log</button></div><hr><div id="inboxEmpty" hidden><img class="picture" alt="" src="/sanctuary/Sheepdog/resting.png"><h2>You’re all caught up.</h2><p>No open alerts or changes waiting for review.</p><button data-go="overview" class="primary">Back to overview</button></div><div id="records" aria-live="polite"></div><div class="line foot"><p>Want a summary of your network activity?</p><button data-go="assistant">Ask assistant</button></div></section>
+</div>
+<div id="help" hidden></div>
+<div id="activity" hidden>
+    <h1>Activity</h1><div class="blip intro"><div><h2>What is recorded?</h2><p>Look back at what changed and when. Pick a day to see alerts, outages and actions you approved.</p></div></div>
+    <section>
+      <form id="filters"><label>Day in UTC<input id="day" type="date" required></label><label>Search events<input id="search" type="search" maxlength="100" placeholder="Service, device or action"></label><button class="primary">Search</button></form>
+      <p id="summary"></p><div id="events"></div>
+      <div class="line"><button id="prev">Previous</button><button id="next">Next</button></div>
+    </section>
+  </div><div id="apps" hidden>
+<section id="look"><h2>Appearance</h2><p>Choose how Good Shepherd looks. This leaves your protection settings alone.</p>
+<div id="theme" role="radiogroup" aria-label="Appearance"></div></section>
+<div class="grid learnSettings"><section><h2>Walkthrough</h2><p>Learn the basics or try things out using sample data.</p>
+<button class="route" id="resumeTour" data-icon="play">Continue learning</button>
+<button class="route" data-view="help" data-icon="book">Choose a lesson or tour step</button>
+<button class="route" id="resetTour" data-icon="refresh">Restart walkthrough</button></section>
+<section class="sage"><img class="picture" alt="" src="/sanctuary/Art/night.png"><h2>Alerts &amp; preferences</h2><p>Choose which device activity you’d like to hear about.</p><button data-icon="sliders" id="alertPrefs">Alert preferences</button></section></div>
+<div class="grid settingsGrid"><div><section><div class="line"><h2>Internet plan</h2><button class="quiet" data-go="speed">Speed test →</button></div><p>Use the download speed on your bill as a reference when you run a speed test.</p><form id="planForm"><label>Download speed in Mbps<input id="plan" type="number" min="1" max="100000" placeholder="Check your provider’s bill"></label><button class="primary">Save plan speed</button><p role="status" id="planNote"></p></form></section>
+<section><h2>Preferences</h2><details><summary data-icon="calendar">Check schedule</summary><button id="daily" disabled>Daily test</button><p id="dailyNote"></p><div id="checkOptions"></div></details><button data-go="activity" class="route" data-icon="history">Activity log</button><button class="route" id="myProfile" data-icon="user">Account settings</button></section></div>
+<div><section class="sage"><img class="picture" alt="" src="/sanctuary/Art/workshop.png"><b data-icon="server">Local server</b><h2 id="headline">Waiting for checks</h2><p id="health"></p><button class="primary" data-view="server">Server overview →</button></section><section><h2 data-icon="spark">Need help?</h2><p>Ask your local assistant how a setting works before you change it.</p><button data-go="assistant">Ask assistant</button></section></div></div>
+</div>
+<div id="server" hidden>
+<div class="line"><button data-view="server">Overview</button><button data-go="activity">Activity</button><button id="serverApprovals">Approvals</button><button id="showCatalog">Applications</button><button data-go="apps">Server settings</button></div><div class="grid two"><section><div class="line"><h2>Service health</h2><button id="checkAll">Check all</button></div><p id="checkedAt"></p><div id="services"></div><p id="sampling"></p></section><section><h2>Resource use</h2><div id="metrics"></div></section><section><h2>Network monitor</h2><button data-view="addresses">DNS samples</button> <button class="monitorLink">Network activity</button></section><section class="sage"><h2>Server adviser</h2><button data-go="assistant">Ask an adviser</button></section></div><section id="catalog"></section><section><h2>Configuration</h2><div id="config"></div></section>
+</div>
+</div>
+<div hidden id="profilePanel"><div class="line"><h1>Account settings</h1><button id="leaveAccount">← Back to dashboard</button></div>
+<form id="profileForm">
+<section><h2 data-icon="user">About you</h2><div class="columns">
+<label>First name<input id="first" autocomplete="given-name" maxlength="30" required></label>
+<label>Last name<input id="last" autocomplete="family-name" maxlength="30"></label>
+<label>Email<input type="email" id="accountEmail" maxlength="254" autocomplete="email"></label>
+<label>Phone<input type="tel" id="accountPhone" maxlength="32" autocomplete="tel"></label></div>
+<h2>Choose your picture</h2><div id="faces"></div>
+<label>Or upload a photo<input id="portrait" type="file" accept="image/jpeg,image/png,image/webp"></label></section>
+<section><h2 data-icon="map">Where is this network?</h2><p>Use the place where your network runs. It can be a workplace. An address labels your VPN map. Set a pin while you’re there to position it accurately.</p>
+<label>Network address<input id="networkAddress" maxlength="250"></label>
+<label class="pinConsent"><input type="checkbox" id="lookupHome"> Find my network pin from this address when I save. Sends the address to the US Census Bureau.</label>
+<label>Network IP address (optional)<input id="networkIP" maxlength="64"></label>
+<div class="pinActions"><button type="button" id="networkPin">Use this device’s location</button> <button type="button" id="clearPin">Clear pin</button></div><p id="pinNote"></p>
+<div class="saveRow"><button class="primary">Save account settings</button><p role="status" id="profileNote"></p></div></section></form>
+<section id="previewInfo"><h2 data-icon="home">Local preview</h2><p>Anyone using this Mac can open the dashboard with owner access. Lock and PIN controls are unavailable during preview.</p></section>
+<section id="accessSettings">
+<div class="line"><h2 data-icon="lock">Dashboard access</h2><button id="profileLogout">Log out</button></div>
+<p>Lock this tab when you step away. Network services keep running. Save any changes before you lock or log out.</p>
+<label for="idleMinutes">Lock after inactivity on this browser</label>
+<select id="idleMinutes"><option value="1">1 minute</option><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select>
+<p id="idleNote" role="status"></p>
+<hr><h3>Quick unlock <span id="pinState" class="chip">Off</span></h3>
+<p>Use a six-digit PIN for this session only. Signing out, restarting the server or reaching 12 hours requires the owner key again.</p>
+<form id="setPin"><div class="columns"><label>New PIN<input type="password" required inputmode="numeric" autocomplete="new-password" maxlength="6" pattern="[0-9]{6}" id="newPin"></label><label>Confirm PIN<input type="password" required inputmode="numeric" autocomplete="new-password" maxlength="6" pattern="[0-9]{6}" id="repeatPin"></label></div>
+<div class="line"><button type="button" id="removePin" hidden>Remove PIN</button><button class="primary">Save PIN</button></div></form>
+<p id="pinMessage" role="status"></p></section></div>
+
+<aside id="drawer" hidden aria-label="AI side chat"><div class="line"><h2>Ask Good Shepherd</h2><div class="line"><button id="openAdmin" title="AI Settings" aria-label="AI Settings"></button><button id="closeChat" aria-label="Close chat" title="Close chat"></button></div></div><p id="contextLabel"></p><button id="explainPage">Explain this page</button><div id="chatSlot"></div></aside>
+<div id="external" hidden><div class="line"><button id="backHome" class="primary">← Back to Good Shepherd</button><b id="externalTitle"></b><button id="toolChat">Talk to AI</button></div><iframe id="toolFrame" title="Network tools" referrerpolicy="no-referrer"></iframe></div>
+<dialog id="meter"><div class="line"><h2 id="meterTitle">Speed test</h2><form method="dialog"><button>Close</button></form></div><div id="dial"></div><p id="meterStatus" role="status"></p><div id="meterResults"></div></dialog>
+<dialog id="lookup" aria-labelledby="lookupTitle"><button class="closeX" aria-label="Close topic" data-icon="close"></button><div id="lookupContent"></div></dialog>
+<dialog id="contactsDialog" aria-labelledby="contactsTitle"><button class="closeX" aria-label="Close contacts" data-icon="close"></button><h2 id="contactsTitle">Accountability contacts</h2><p id="contactHint"></p></dialog>
+<dialog id="story" aria-labelledby="storyTitle">
+<div class="guideHeader"><b data-icon="book">Network guide</b><span>DNS filtering</span><button class="closeX" aria-label="Close network guide" data-icon="close"></button></div>
+<h2 id="storyTitle"></h2><div id="scene"></div><form method="dialog" class="line"><button>Close</button></form>
+<template id="dnsGuide">
+<div class="dnsExample">
+  <p>One page can ask for several web addresses. AdGuard checks each domain against your rules.</p>
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="418 308 854 282" role="img" aria-label="Your laptop asks the home router for addresses. AdGuard allows the website lookup, then blocks the ad and tracker lookups.">
+  <rect x="418" y="308" width="854" height="282" rx="20" fill="#F5F7ED" stroke="none" stroke-width="1" />
+  <path d="M552 434H615M711 434H768" stroke="#1D634B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="2 7" />
+  <path d="M612 428l6 6 -6 6" stroke="#1D634B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="none" />
+  <path d="M765 428l6 6 -6 6" stroke="#1D634B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="none" />
+  <circle cx="503" cy="434" r="43" fill="#FFFEF9" stroke="none" stroke-width="1" />
+  <g transform="translate(479 410) scale(2)">
+    <g stroke="#173F32" color="#173F32" fill="none" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4.5 16V6Q4.5 4 6.5 4H17.5Q19.5 4 19.5 6V16M2 16H22L21.2 18.5Q20.7 20 19 20H5Q3.3 20 2.8 18.5Z" />
+    </g>
+  </g>
+  <text x="503" y="512" font-family="DM, sans-serif" font-size="16" fill="#173F32" font-weight="600" text-anchor="middle" letter-spacing="0">Your laptop</text>
+  <circle cx="664" cy="434" r="43" fill="#FFFEF9" stroke="none" stroke-width="1" />
+  <g transform="translate(641 411) scale(1.9166666666666667)">
+    <g stroke="#173F32" color="#173F32" fill="none" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="2.5" y="12" width="19" height="8" rx="2" />
+      <path d="M6 12V4M18 12V4M14 16H18" />
+      <path d="M6 16h.01" />
+      <path d="M9 16h.01" />
+    </g>
+  </g>
+  <text x="664" y="512" font-family="DM, sans-serif" font-size="16" fill="#173F32" font-weight="600" text-anchor="middle" letter-spacing="0">Home router</text>
+  <circle cx="821" cy="434" r="43" fill="#173F32" stroke="none" stroke-width="1" />
+  <g transform="translate(799 412) scale(1.8333333333333333)">
+    <g stroke="#FCE7C5" color="#FCE7C5" fill="none" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 4H20Q22 4 20.7 5.6L14 13.5V19L10 21V13.5L3.3 5.6Q2 4 4 4Z" />
+    </g>
+  </g>
+  <text x="821" y="512" font-family="DM, sans-serif" font-size="16" fill="#173F32" font-weight="600" text-anchor="middle" letter-spacing="0">AdGuard</text>
+  <path d="M860 406C914 406 894 368 963 368" stroke="#548565" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="none" />
+  <path d="M957 362l6 6 -6 6" stroke="#1D634B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="none" />
+  <rect x="979" y="338" width="266" height="60" rx="15" fill="#FFFEF9" stroke="none" stroke-width="1" />
+  <circle cx="1012" cy="368" r="18" fill="#E4EEDC" stroke="none" stroke-width="1" />
+  <g transform="translate(1002.5 358.5) scale(0.7916666666666666)">
+    <g stroke="#1D634B" color="#1D634B" fill="none" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3.7 12.3L9.4 18L20.3 6.6" />
+    </g>
+  </g>
+  <text x="1043" y="374" font-family="DM, sans-serif" font-size="17" fill="#173F32" font-weight="600" text-anchor="start" letter-spacing="0">Website</text>
+  <text x="1225" y="373" font-family="DM, sans-serif" font-size="15" fill="#1D634B" font-weight="700" text-anchor="end" letter-spacing="0">Allowed</text>
+  <path d="M871 434C923 434 908 449 963 449" stroke="#CC8751" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="4 6" />
+  <path d="M957 443l6 6 -6 6" stroke="#944411" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="none" />
+  <rect x="979" y="419" width="266" height="60" rx="15" fill="#FFFEF9" stroke="none" stroke-width="1" />
+  <circle cx="1012" cy="449" r="18" fill="#FCE7C5" stroke="none" stroke-width="1" />
+  <g transform="translate(1002.5 439.5) scale(0.7916666666666666)">
+    <g stroke="#944411" color="#944411" fill="none" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M5.3 5.3L18.7 18.7" />
+    </g>
+  </g>
+  <text x="1043" y="455" font-family="DM, sans-serif" font-size="17" fill="#173F32" font-weight="600" text-anchor="start" letter-spacing="0">Ad</text>
+  <text x="1225" y="454" font-family="DM, sans-serif" font-size="15" fill="#944411" font-weight="700" text-anchor="end" letter-spacing="0">Blocked</text>
+  <path d="M860 463C914 463 894 530 963 530" stroke="#CC8751" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="4 6" />
+  <path d="M957 524l6 6 -6 6" stroke="#944411" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="none" />
+  <rect x="979" y="500" width="266" height="60" rx="15" fill="#FFFEF9" stroke="none" stroke-width="1" />
+  <circle cx="1012" cy="530" r="18" fill="#FCE7C5" stroke="none" stroke-width="1" />
+  <g transform="translate(1002.5 520.5) scale(0.7916666666666666)">
+    <g stroke="#944411" color="#944411" fill="none" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M5.3 5.3L18.7 18.7" />
+    </g>
+  </g>
+  <text x="1043" y="536" font-family="DM, sans-serif" font-size="17" fill="#173F32" font-weight="600" text-anchor="start" letter-spacing="0">Tracker</text>
+  <text x="1225" y="535" font-family="DM, sans-serif" font-size="15" fill="#944411" font-weight="700" text-anchor="end" letter-spacing="0">Blocked</text>
+</svg>
+  <div class="compactFlow">
+    <div><span data-icon="laptop">Your laptop</span>→<span data-icon="router">Home router</span>→<span data-icon="shieldcheck">AdGuard</span></div>
+    <div><b>Website</b>Allowed</div><div><b>Ad</b>Blocked</div><div><b>Tracker</b>Blocked</div>
+  </div>
+  <h3>Why might an ad still appear?</h3>
+  <p>An ad can come from the same domain as the page itself. AdGuard sees the domain name, so it can’t separate that ad from the rest of the page.</p>
+  <div class="line dnsGuideFooter"><span>Example 1 of 3</span><button class="primary">Next · VPN privacy <span aria-hidden="true">→</span></button></div>
+</div>
+</template>
+</dialog>
+<dialog id="scheduleDialog"><h2>Preview a nightly pause</h2><button class="closeX" aria-label="Close schedule" data-icon="close"></button><p>Preview hours for one website. Your internet connection stays on.</p><div class="banner sage"><img class="picture" alt="" src="/sanctuary/Art/night.png"><div id="schedulePreview"></div></div><form id="site">
+    <label>Website<input id="host" placeholder="example.org" required></label>
+    <div class="ruleTypes"><label><input type="radio" name="rule" checked value="schedule"> Filter by schedule</label><span>or</span><label><input type="radio" id="durationRule" name="rule" value="duration"> Filter by time duration</label></div>
+    <div class="ruleFields"><label>Block from<input id="from" type="time" required></label><label>Until<input id="until" type="time" required></label>
+    <label hidden>Minutes allowed per day<input type="number" id="allowMinutes" value="30" min="1" max="1440" required disabled></label></div><div class="actions previewFooter"><small>Manual pauses stay in effect until you remove them.</small><button type="button" id="cancelPreview">Cancel</button><button class="primary" id="saveRule">Save preview</button></div></form></dialog>
+<dialog id="deliveryTest"><button class="closeX" aria-label="Close" data-icon="close"></button><h2>Test delivery</h2><p>This sends a real message. Your filter stays as it is.</p><label>Partner and delivery method<select id="testRecipient"></select></label><p class="testText" id="testPreview"></p><p role="status" id="testStatus"></p><div class="line"><button id="cancelTest">Cancel</button><button class="primary" id="sendTest" disabled>Send test</button></div></dialog>
+<dialog id="groupDialog"><button class="closeX" data-icon="close" aria-label="Close"></button><h2 id="groupHeading"></h2><p id="groupInfo"></p><div id="members"></div><div id="deviceDetail" hidden></div><button id="addToGroup" class="primary">Add a device</button></dialog>
+<dialog id="deviceDialog"><button id="cancelDevice" class="closeX" data-icon="close" aria-label="Close"></button>
+<h2>Add a device</h2><p>Choose a device from recent activity, give it a familiar name and pick a group.</p>
+<div class="grid"><div class="sage discoveryCard"><img class="picture" alt="" src="/sanctuary/Art/room.png"><div data-icon="devices"><h3 id="discovery">No devices found yet</h3><p>Check for recent activity while a device is using AdGuard.</p></div></div>
+<form id="registerDevice"><label>Recent activity<select id="recentIP"><option value="">Check for devices first</option><option value="manual">Enter an IP address</option></select></label><label hidden id="manualIP">IP address<input required id="deviceIP" maxlength="64"></label><label>Device name<input placeholder="e.g. Kitchen speaker" id="friendlyName" required maxlength="64"></label><label>Group<select id="deviceGroup"><option value="Trusted">Household</option><option value="Guest">Guests</option><option value="IoT">Smart home</option><option>Restricted</option></select></label><p id="deviceError" role="status"></p></form></div>
+<footer class="line"><button class="primary" id="discover">Check for devices</button><button id="deviceExample">See an example</button><button form="registerDevice" disabled id="storeDevice">Save device</button></footer></dialog>
+<dialog id="practiceDialog">
+  <button class="closeX" aria-label="Close practice" data-icon="close"></button>
+  <h2>Practice accountability <span class="chip caution">Simulation only</span></h2>
+  <p>See what a trusted person might receive if you turned off the adult filter.</p>
+  <div class="grid practiceLayout">
+    <div>
+      <h3>Sample contacts</h3>
+      <p>These people are fictional.</p>
+      <div id="fiction" role="group" aria-label="Sample contacts"></div>
+      <p class="practiceTip" data-icon="lock">You can try a change without inviting anyone.</p>
+    </div>
+    <section class="sage">
+      <h3>Message preview</h3>
+      <p id="practiceTo"></p>
+      <div class="practiceBubble" aria-live="polite">
+        <div class="line"><b><i data-icon="leaf"></i>Good Shepherd</b><small id="practiceTime"></small></div>
+        <p id="practiceMsg"></p>
+      </div>
+      <p class="practiceTip" data-icon="eyeoff">Your browsing history stays private. Only the filter change is shared.</p>
+    </section>
+  </div>
+  <form class="line" method="dialog"><b data-icon="check">0 messages sent. Your filter is unchanged.</b><button class="primary">Close practice</button></form>
+</dialog>
+</main>
+<dialog id="v2Dialog" aria-labelledby="v2Title"><button class="closeX" data-icon="close" aria-label="Close"></button><h2 id="v2Title"></h2><p id="v2Intro"></p><div id="v2Content"></div></dialog><template id="welcomeArt"><svg aria-hidden="true" class="journeyArt" viewBox="650 145 585 665"><g data-paint="yes"><defs><clipPath id="clip197"><rect x="723" y="164" width="462" height="594" rx="231" fill="white" stroke="none" stroke-width="1"/></clipPath></defs><g clip-path="url(#clip197)"><defs><clipPath id="clip196"><rect x="723" y="164" width="462" height="594" rx="0" fill="white" stroke="none" stroke-width="1"/></clipPath></defs><g clip-path="url(#clip196)"><image data-art="cabin" x="575.9463829787235" y="164" width="796.2127659574468" height="594" href="/sanctuary/Art/cabin.png"/></g></g><g transform="translate(740 740) scale(-1.23 1.23)"><path d="M0 0Q-4 -55 25 -102" fill="none" stroke="#1D634B" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" /><g transform="translate(1 -11) scale(1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#719458" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(1 -24) scale(-1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#376644" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(4 -40) scale(1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#719458" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(10 -55) scale(-1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#376644" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(15 -70) scale(1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#719458" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(23 -90) scale(-1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#376644" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g></g><g transform="translate(762 733) scale(0.95 0.95)"><path d="M0 0Q-4 -55 25 -102" fill="none" stroke="#1D634B" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" /><g transform="translate(1 -11) scale(1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#719458" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(1 -24) scale(-1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#376644" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(4 -40) scale(1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#719458" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(10 -55) scale(-1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#376644" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(15 -70) scale(1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#719458" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(23 -90) scale(-1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#376644" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g></g><g transform="translate(1152 752) scale(1.1 1.1)"><path d="M0 0Q-4 -55 25 -102" fill="none" stroke="#1D634B" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" /><g transform="translate(1 -11) scale(1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#719458" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(1 -24) scale(-1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#376644" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(4 -40) scale(1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#719458" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(10 -55) scale(-1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#376644" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(15 -70) scale(1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#719458" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(23 -90) scale(-1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#376644" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g></g><g transform="translate(1172 752) scale(-0.78 0.78)"><path d="M0 0Q-4 -55 25 -102" fill="none" stroke="#1D634B" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" /><g transform="translate(1 -11) scale(1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#719458" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(1 -24) scale(-1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#376644" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(4 -40) scale(1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#719458" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(10 -55) scale(-1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#376644" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(15 -70) scale(1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#719458" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(23 -90) scale(-1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#376644" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g></g><ellipse cx="957" cy="751" rx="216" ry="29" fill="#DBE4CB"/><ellipse cx="961" cy="750" rx="161" ry="19" fill="#91A276" opacity=".48"/><image x="729" y="337" width="440" height="440" href="/sanctuary/Sheepdog/welcome.png"/></g></svg></template>
+<template id="completeArt"><svg aria-hidden="true" class="journeyArt" viewBox="650 145 585 665"><g data-paint="yes"><defs><clipPath id="clip255"><rect x="723" y="164" width="462" height="594" rx="231" fill="white" stroke="none" stroke-width="1"/></clipPath></defs><g clip-path="url(#clip255)"><defs><clipPath id="clip254"><rect x="723" y="164" width="462" height="594" rx="0" fill="white" stroke="none" stroke-width="1"/></clipPath></defs><g clip-path="url(#clip254)"><image data-art="gate" x="552.5514893617021" y="164" width="796.2127659574468" height="594" href="/sanctuary/Art/gate.png"/></g></g><g transform="translate(740 740) scale(-1.23 1.23)"><path d="M0 0Q-4 -55 25 -102" fill="none" stroke="#1D634B" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" /><g transform="translate(1 -11) scale(1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#719458" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(1 -24) scale(-1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#376644" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(4 -40) scale(1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#719458" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(10 -55) scale(-1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#376644" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(15 -70) scale(1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#719458" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(23 -90) scale(-1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#376644" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g></g><g transform="translate(762 733) scale(0.95 0.95)"><path d="M0 0Q-4 -55 25 -102" fill="none" stroke="#1D634B" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" /><g transform="translate(1 -11) scale(1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#719458" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(1 -24) scale(-1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#376644" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(4 -40) scale(1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#719458" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(10 -55) scale(-1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#376644" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(15 -70) scale(1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#719458" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(23 -90) scale(-1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#376644" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g></g><g transform="translate(1152 752) scale(1.1 1.1)"><path d="M0 0Q-4 -55 25 -102" fill="none" stroke="#1D634B" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" /><g transform="translate(1 -11) scale(1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#719458" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(1 -24) scale(-1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#376644" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(4 -40) scale(1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#719458" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(10 -55) scale(-1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#376644" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(15 -70) scale(1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#719458" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(23 -90) scale(-1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#376644" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g></g><g transform="translate(1172 752) scale(-0.78 0.78)"><path d="M0 0Q-4 -55 25 -102" fill="none" stroke="#1D634B" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" /><g transform="translate(1 -11) scale(1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#719458" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(1 -24) scale(-1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#376644" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(4 -40) scale(1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#719458" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(10 -55) scale(-1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#376644" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(15 -70) scale(1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#719458" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g><g transform="translate(23 -90) scale(-1 1)"><path d="M0 0Q7 -25 30 -24Q25 -6 0 0Z" fill="#376644" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" /></g></g><ellipse cx="957" cy="751" rx="216" ry="29" fill="#DBE4CB"/><ellipse cx="961" cy="750" rx="161" ry="19" fill="#91A276" opacity=".48"/><image x="729" y="339" width="464" height="464" href="/sanctuary/Sheepdog/celebrating.png"/></g></svg></template>
+<dialog id="journey" aria-label="Good Shepherd walkthrough"></dialog>
+</body></html>
