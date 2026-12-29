@@ -144,7 +144,7 @@ const stories = {
   devices:['Your main network',()=>sampleScene('devices'),
     'Each line connects a device to the same home router. The dots show messages moving along those connections. This example uses six sample devices. Your own devices appear in the lists below.'],
   ai:['Ask about a problem',()=>sampleScene('ai'),
-    'Try asking “Is everything working?” Your local assistant can summarize recent problems and explain what to check next.']
+    'Try asking “Is everything working?” Quick checks show current service health.']
 };
 function openStory(title,graphic,paragraphs) {
   set('storyTitle',title);

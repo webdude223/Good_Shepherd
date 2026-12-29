@@ -340,7 +340,7 @@ module.exports = function mini(key, t) {
  if(key==='server'){
   let s=meadow(512,86,19)+edge(true,false)
   // Device requests reach three services running on the same physical host.
-  const labels=['DNS filtering','Local AI','VPN']
+  const labels=['DNS filtering','Server API','VPN']
   s+=shadow(167,198,103)+r(62,32,219,169,ink,13)+r(78,198,28,8,pine,2)+r(237,198,28,8,pine,2)
   const deviceY=[47,130,212]
   labels.forEach((name,i)=>{

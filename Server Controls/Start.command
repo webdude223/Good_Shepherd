@@ -37,16 +37,19 @@ if ! grep -q '^DS_VPN_WORKER=' .env; then
   token=$(openssl rand -hex 32)
   printf '\nDS_VPN_WORKER=%s\n' "$token" >> .env
 fi
+if [[ ! -f vendor/cradle/server/index.js ]]; then
+  git submodule update --init -- vendor/cradle || fail_start "Restore access to the private Cradle repository and retry."
+fi
 project_compose config -q
-echo "Starting Digital Sovereignty. First build downloads a 1.12 GB local model."
+echo "Starting Digital Sovereignty."
 # Keep only this run's startup diagnostics, never the expanded Compose configuration.
 logfile=$(mktemp "$PWD/.startup.XXXXXXXX")
 mv -f "$logfile" .startup.log
 # Recreate only stateless API services if Compose left them in Created state.
-if ! project_compose up --build --detach --wait --wait-timeout 180 postgres redis adguard vpn-client vpn-gateway adviser api 2>&1 | tee .startup.log; then
+if ! project_compose up --build --detach --wait --wait-timeout 180 postgres redis adguard vpn-client vpn-gateway cradle api 2>&1 | tee .startup.log; then
   project_compose ps --all 2>&1 | tee -a .startup.log || true
-  echo "Retrying the dashboard and adviser separately..."
-  project_compose up --detach --force-recreate --no-deps --wait --wait-timeout 90 adviser api 2>&1 | tee -a .startup.log || fail_start "Dashboard startup failed. See .startup.log."
+  echo "Retrying the dashboard separately..."
+  project_compose up --detach --force-recreate --no-deps --wait --wait-timeout 90 api 2>&1 | tee -a .startup.log || fail_start "Dashboard startup failed. See .startup.log."
 fi
 project_compose ps --all | tee -a .startup.log
 dashboard=http://127.0.0.1:8100
@@ -65,9 +68,7 @@ else
   echo "Warning: AdGuard is not responding yet. Check its container in Docker Desktop."
 fi
 if ! project_compose exec -T api python -B - <<'PY'
-import gateway, tunnel, time
-plan = gateway.plan("Is the VPN working?")
-print("Adviser ready." if plan and plan.get("topic") == "vpn" else "Warning: adviser did not answer the test question.")
+import tunnel, time
 for attempt in range(10):
     if tunnel.status()["state"] == "connected":
         print("WireGuard lab: matching reply received.")
@@ -77,28 +78,5 @@ else:
     print("WireGuard lab: no fresh reply yet. Check the VPN tab.")
 PY
 then
-  echo "Optional diagnostics unavailable. Check Ask adviser and VPN in the dashboard."
-fi
-echo "Starting the optional local AI..."
-if ! project_compose up --build --detach --no-deps inference 2>&1 | tee -a .startup.log; then
-  echo "Inference startup failed. The dashboard can still use local summaries." | tee -a .startup.log
-  exit 1
-fi
-echo "Testing local AI. The first response can take a minute."
-project_compose exec -T api python -B - <<'PY' 2>&1 | tee -a .startup.log || echo "AI diagnostic unavailable. The dashboard can still use local summaries."
-import gateway, time
-for attempt in range(12):
-    result = gateway.adviser_request("/explain", {"question":"What is DNS?", "facts":"General question."}, 60)
-    if result and result.get("text"):
-        break
-    time.sleep(2)
-if result and result.get("text"):
-    print("Local Qwen replied. Idle sleep is set to 60 seconds.")
-else:
-    print("AI did not respond yet. Check the inference container and retry Ask adviser.")
-PY
-
-if ! grep -q '^Local Qwen replied' .startup.log; then
-  project_compose ps --all inference | tee -a .startup.log
-  project_compose logs --no-color --tail=80 inference 2>&1 | grep -Ei 'error|failed|invalid|unknown|exception|permission|cannot|argument|fatal|unable|denied|unrecognized' | tee -a .startup.log || true
+  echo "Optional diagnostics unavailable. Check VPN in the dashboard."
 fi

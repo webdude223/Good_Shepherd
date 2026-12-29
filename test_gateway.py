@@ -1,42 +1,38 @@
 import unittest
-from unittest.mock import Mock, patch
-from adviser.providers import Local, PrivateModel
+from unittest.mock import Mock
 from api import gateway
 
 
-class AdviserTests(unittest.TestCase):
+class GatewayTests(unittest.TestCase):
     def test_direct_diagnostics(self):
         for question, target in [("Server health", "all"), ("Investigate Redis", "redis"),
-                                 ("Diagnose local AI", "inference"), ("Check database", "postgres"),
+                                  ("Check database", "postgres"),
                                  ("Investigate Kitchen TV", None), ("Restart Redis", None),
                                  ("Investigate Redis and change settings", None)]:
             self.assertEqual(gateway.diagnostic_target(question), target)
-        checks = Mock(return_value={"adviser": "unavailable", "inference": "unknown"})
-        self.assertEqual(gateway.diagnose("inference", checks, set())["decision"], "Denied")
+        checks = Mock(return_value={"redis":"unavailable"})
+        self.assertEqual(gateway.diagnose("redis", checks, set())["decision"], "Denied")
         checks.assert_not_called()
-        result = gateway.diagnose("inference", checks, gateway.DS_READS)
-        self.assertIn("Check the adviser first", result["answer"])
-        self.assertEqual(result["readings"]["inference"], "unknown")
+        result = gateway.diagnose("redis", checks, gateway.DS_READS)
+        self.assertIn("Check the redis container",result["answer"])
         self.assertNotIn("token", result)
 
     def test_service_failure_guidance(self):
         message = gateway.server_summary({"postgres": "unavailable", "redis": "ready",
-                                          "inference": "disabled", "vpn_lab": "stale"})
+                                          "vpn_lab": "stale"})
         self.assertIn("Check the postgres container", message)
         self.assertNotIn("Check the redis container", message)
-        self.assertIn("classification only", message)
         self.assertIn("fresh matching reply", message)
 
     def test_prompts(self):
-        model = Local()
         for topic, text in [
-            ('server', 'Server health'), ('server', 'Is the local AI running?'),
+            ('server', 'Server health'),
             ('overview', 'What needs attention?'), ('dns', 'Which protections are enabled?'),
             ('vpn', 'Is the VPN working?'), ('traffic', 'Any alerts?'),
             ('devices', 'How many devices are saved?'), ('boundaries', 'Which rules are enforced?'),
             ('access', 'What can you do?'), ('change', 'Disable my porn blocker'),
             ('unknown', 'Tell me about cooking')]:
-            self.assertEqual(model.predict(text), topic, text)
+            self.assertEqual(gateway.topic_for(text), topic, text)
 
     def test_untrusted_plan(self):
         fn = Mock()
@@ -49,26 +45,17 @@ class AdviserTests(unittest.TestCase):
     def test_ds_read_scope(self):
         readers = {name: Mock(return_value=name) for name in ("server", "vpn", "dns", "traffic")}
         for topic in ("dns", "traffic", "change"):
-            result = gateway.run({"topic": topic, "model": "Local"}, readers, gateway.DS_READS)
+            result = gateway.run(topic, readers, gateway.DS_READS)
             self.assertEqual(result["decision"], "Denied")
-        result = gateway.run({"topic": "overview", "model": "Local"}, readers, gateway.DS_READS)
+        result = gateway.run("overview", readers, gateway.DS_READS)
         self.assertEqual(result["sources"], ["server", "vpn"])
         readers["dns"].assert_not_called()
         readers["traffic"].assert_not_called()
 
-    @patch("api.gateway.HTTPConnection")
-    def test_adviser_health(self, connection):
-        response = connection.return_value.getresponse.return_value
-        response.status = 200
-        response.read.return_value = b'{"inference":"ready"}'
-        self.assertEqual(gateway.adviser_health(), {"adviser":"ready", "inference":"ready"})
-        response.read.return_value = b'{"inference":"invalid"}'
-        self.assertEqual(gateway.adviser_health()["inference"], "unknown")
-
     def test_one_tool(self):
         read = Mock(return_value='ok')
         write = Mock()
-        result = gateway.run({'topic':'vpn','model':'Local'}, {'vpn':read,'change':write})
+        result = gateway.run('vpn', {'vpn':read,'change':write})
         self.assertEqual(result['sources'],['vpn'])
         self.assertEqual(result['answer'],'ok')
         write.assert_not_called()

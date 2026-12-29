@@ -2,8 +2,7 @@
 const byId = id => document.getElementById(id);
 const set = (id, value) => { byId(id).textContent = value; };
 const timestamp = value => new Date(value).toLocaleString();
-const labels = {api:'Server API', postgres:'PostgreSQL', redis:'Redis', adviser:'Adviser',
-  inference:'Local AI', vpn_lab:'WireGuard lab'};
+const labels = {api:'Server API', postgres:'PostgreSQL', redis:'Redis', vpn_lab:'WireGuard lab'};
 let token = '';
 let page = 'overview';
 let offset = 0;
@@ -192,7 +191,7 @@ async function refresh() {
       renderSystem(data);
       serviceLights(data.services);
 
-      set('aiState',data.services.inference === 'ready' ? 'Your local AI is ready.' : 'Local AI · ' + data.services.inference);
+      renderVisit(data.cradle);
       if(page!=='lab')set('vpnState','Test tunnel · ' + data.services.vpn_lab);
       set('vpnSummary','Test tunnel ' + data.services.vpn_lab + '. Your device is outside the tunnel.');
       renderHistory(data.history);
@@ -203,6 +202,7 @@ async function refresh() {
       byId('workspace').hidden = !byId('profilePanel').hidden;
       byId('logout').hidden=localPreview;
       if (first) {
+        document.dispatchEvent(new Event('agent-presence-change'));
         startHome();
         await loadHousehold();
         if(ticket !== sequence)return;
@@ -222,6 +222,7 @@ async function refresh() {
 async function ask(instruction) {
   if (byId('ask').inert) return;
   if (page !== 'assistant' && drawer.hidden) toggleDrawer(true);
+  document.dispatchEvent(new Event('quick-command'));
   byId('ask').inert = true;
   const context = activeContext();
   const log = byId('answer');
@@ -232,7 +233,6 @@ async function ask(instruction) {
   try {
     const response = await api('requests',{id:crypto.randomUUID(),instruction,page:context});
     reply.textContent = response.result.answer;
-    if (response.result.explanation) reply.append(element('p',response.result.explanation));
     log.scrollTop = log.scrollHeight;
     assistantEvidence(reply,response,instruction);
     if (response.status === 'pending') {

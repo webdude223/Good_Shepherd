@@ -55,9 +55,9 @@ const lessons=[
     "static"
   ],
   [
-    "How can the AI assistant help?",
-    "Ask Good Shepherd a question in your own words. It can explain what it sees and suggest a next step. You review proposed changes and decide whether to approve them.",
-    "If a video keeps freezing, the assistant can help you check your speed before you decide whether anything needs to change.",
+    "How do I bring my own agent?",
+    "Open Agent cradle and create a temporary key for your MCP client. Chat in your own app. Your agent can read summaries and suggest changes for your approval.",
+    "Share a tab if you want your agent to take you to the speed test. You decide when to run it.",
     "static"
   ],
   [
@@ -156,7 +156,7 @@ function guideScreen(stage,position=0){
     const done=stage==='complete',card=element('section','','welcomeCard'),text=element('div','');
     text.append(element('b',done?'Walkthrough complete':'Your first visit','guideKicker'),
       element('h1',done?'You’re all set.':'Welcome to Good Shepherd.'),
-      element('p',done?'Your dashboard is ready. You can check your connection, see your devices or ask Good Shepherd a question whenever you like.':'Get to know your home network, then take a guided tour. You can pause at any time.'));
+      element('p',done?'Your dashboard is ready. You can check your connection, see your devices or connect your own agent.':'Get to know your home network, then take a guided tour. You can pause at any time.'));
     if(!done)text.querySelector('h1').replaceChildren('Welcome to',element('br',''),'Good Shepherd.');
     if(done)text.append(element('p','Your home settings stayed just as you left them during the tour.','vNotice'),vBtn('Open my dashboard',()=>{leaveGuide();showPage('overview');},'primary'));
     else{
@@ -221,7 +221,7 @@ const practiceData=[
   ['Speed test','See sample results','Sample results','169.2 Mbps download · 21.4 Mbps upload · 18 ms response time.','hare'],
   ['Internet boundaries','Explore group rules','Bedtime preview','Friday 10 PM to Saturday 7 AM. Choose a time on Saturday to test this example.','gate'],
   ['Adult filter','Review setup','Choose your safeguards','Try a time lock and a partner password. No filter or messages will be activated.','gate-on'],
-  ['Ask Good Shepherd','Why is the TV busy?','A background update is possible.','The TV made 81 address requests. A request doesn’t tell us what anyone watched.','assistant-on'],
+  ['Agent cradle','Why is the TV busy?','A background update is possible.','The TV made 81 address requests. A request doesn’t tell us what anyone watched.','assistant-on'],
   ['Notifications','Alert settings','Choose your alerts','Pick the changes you would like to hear about.','night']
 ];
 function practiceScreen(frame,index){
@@ -229,7 +229,7 @@ function practiceScreen(frame,index){
   frame.replaceChildren();
   const sample=element('div','','sampleHouse'),rail=element('aside',''),body=element('div','');
   rail.append(document.querySelector('header .brand').cloneNode(true));
-  for(const [item,icon] of [['Overview','grid'],['Ads & trackers','shield'],['VPN','link'],['My devices','devices'],['Speed test','speed'],['Notifications','bell'],['Internet boundaries','moon'],['Adult filter','leaf'],['Ask Good Shepherd','spark'],['Help & terms','book'],['Settings','settings']]){
+  for(const [item,icon] of [['Overview','grid'],['Ads & trackers','shield'],['VPN','link'],['My devices','devices'],['Speed test','speed'],['Notifications','bell'],['Internet boundaries','moon'],['Adult filter','leaf'],['Agent cradle','spark'],['Help & terms','book'],['Settings','settings']]){
     const link=element('div',item,item===pageName?'chosen':'');link.prepend(glyph(icon));rail.append(link);
   }
   const top=vLine(element('h1',pageName),element('span','Sample household','chip'));
@@ -238,7 +238,7 @@ function practiceScreen(frame,index){
   const target=vBtn(label,openSample,'primary');
   target.id='practiceTarget'+index;(index===1?top:lead).append(target);hero.append(lead,picture(art));
   const stats=element('section','');stats.append(element('h2','DNS activity'),element('h1','45.1% blocked'),element('p','501 requests · 226 blocked · 275 allowed'));
-  const ai=element('section','','sage');ai.append(element('h2','How can I help?'),dog('listening'));
+  const ai=element('section','','sage');ai.append(element('h2','Bring your own agent'),dog('listening'));
   blocks.append(stats,ai);body.append(top,hero,blocks);sample.append(rail,body);
   const coach=element('section','','coach'),skip=vBtn('Skip tour',leaveGuide,'quiet');
   const nav=vLine(vBtn('Back',()=>index?guideScreen('practice',index-1):guideScreen('lesson',11)),vBtn('Continue later',leaveGuide,'quiet'),vBtn(index===9?'Finish tour':'Next step',()=>{

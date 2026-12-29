@@ -11,7 +11,7 @@ const errors=[],posts=[],deliveries=[],loginHeaders=[];
 const fakeOwner='ab12'.repeat(16);
 page.on('pageerror',e=>{console.log(e.stack);errors.push(e.message)});
 const history={alerts:[],approvals:[],devices:[],network:null,monitor:{interval_seconds:60}};
-const overview={history,applications:[],services:{api:'ready',postgres:'ready',redis:'ready',inference:'ready',vpn_lab:'connected'},metrics:{cpu_cores:4,memory:47000000,disk_used:13000000000,disk_total:90000000000},retention:90};
+const overview={history,applications:[],services:{api:'ready',postgres:'ready',redis:'ready',vpn_lab:'connected'},metrics:{cpu_cores:4,memory:47000000,disk_used:13000000000,disk_total:90000000000},retention:90};
 const catalog={'Social media':['instagram.com','reddit.com','facebook.com','x.com','tiktok.com','snapchat.com'],YouTube:['youtube.com','youtu.be','youtube-nocookie.com','googlevideo.com'],Streaming:['netflix.com','hulu.com','disneyplus.com','primevideo.com','max.com','peacocktv.com'],Messaging:['web.whatsapp.com','discord.com','messenger.com','web.telegram.org','slack.com']};
 const selected={'Social media':catalog['Social media'].slice(0,3)};
 const draft=Object.values({...catalog,...selected}).flat();
@@ -38,6 +38,19 @@ await page.route('**/*',async r=>{
    return r.fulfill({path:src,headers:{'Content-Security-Policy':"default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'"}});
  }
  const k=path.split('/').pop();
+ if(path==='/owner/cradle/invite'){
+   overview.cradle={actor:'agent-test',expires:Math.floor(Date.now()/1000)+3600};
+   return r.fulfill({json:{visit:overview.cradle,key:'temporary-test-key'}});
+ }
+ if(path==='/owner/cradle/revoke'){
+   overview.cradle=null;
+   return r.fulfill({json:{visit:null}});
+ }
+ if(path==='/owner/cradle-view'){
+   const body=r.request().postDataJSON();
+   assert.deepEqual(Object.keys(body).sort(),['actor','page','tab']);
+   return r.fulfill({json:{visit:overview.cradle,open:body.page==='assistant'?'vpn':null}});
+ }
  if(path.startsWith('/owner/session/')||path==='/owner/unlock'){
    const req=r.request().postDataJSON();
    if(k==='logout'){signedOut=true;quickPin='';}
@@ -132,6 +145,19 @@ for(let n=1;n<=10;n++){
 }
 await page.click('#journey button:text("Open my dashboard")');
 assert.deepEqual(posts,[]);
+await page.click('#widgets [data-view=assistant]');
+await page.click('#inviteAgent');
+await page.waitForSelector('#agentSecret');
+assert.equal(await page.inputValue('#agentKey'),'temporary-test-key');
+await page.click('#hideAgent');
+assert.equal(await page.inputValue('#agentKey'),'');
+await page.check('#sharePanel');
+await page.waitForSelector('#vpn');
+await page.click('#stopSharing');
+await go('assistant');
+await page.click('#revokeAgent');
+await page.waitForSelector('#inviteAgent');
+assert.equal(await page.isVisible('#shareLabel'),false);
 for(const [width,height] of [[1440,960],[1024,768],[390,844]]){
  await page.setViewportSize({width,height});
  for(const key of ['overview','adguard','addresses','vpn','places','lab','shepherd','speed','boundaries','review','adult','setup','assistant','inbox','help','apps','server','activity']){

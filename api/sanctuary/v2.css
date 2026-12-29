@@ -145,3 +145,48 @@
 @media(max-width:800px){#theme,.learnSettings{grid-template-columns:1fr}
 #theme .themeTile{display:grid;grid-template-columns:42% auto;align-items:center}
 .themeTile>span:last-child{padding:12px;gap:6px;font-size:14px}}
+
+/* The reserved space and the fixed drawer always use the same width. */
+body.sanctuary{--chat-width:clamp(350px,32vw,490px)}
+.sanctuary #drawer{width:var(--chat-width);padding:clamp(16px,1.7vw,26px);border-radius:0}
+@media(min-width:860px){
+  body.sanctuary.withChat{padding-right:var(--chat-width)}
+  .withChat #external{right:var(--chat-width)}
+  .withChat .wrap{padding-inline:clamp(16px,2vw,32px)}
+  .withChat header .wrap{flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:no-preference){
+  body.sanctuary{transition:padding-right .24s ease}
+  .sanctuary #drawer:not([hidden]){animation:slideChat .24s ease-out}
+  @keyframes slideChat{from{transform:translateX(100%)}to{transform:translateX(0)}}
+}
+@media(min-width:860px) and (max-width:1130px){
+  .withChat #widgets{display:flex!important;flex-direction:column}
+  .withChat .grid:not(.three){grid-template-columns:minmax(0,1fr)}
+  .withChat #serverDot{display:none}
+  .withChat header .topActions{flex-wrap:wrap}
+}
+@media(max-width:859px){
+  .sanctuary #drawer{width:min(100%,470px)}
+}
+#visitChat{display:flex;flex-direction:column;flex:1;min-height:0;gap:14px}
+#visitPresence{display:flex;align-items:center;gap:8px;color:var(--soft);font-size:14px}
+#visitPresence::before{content:"";width:9px;height:9px;border-radius:50%;background:#939994;flex:none}
+#visitPresence[data-state="online"]::before{background:#269763}
+#visitPresence[data-state="offline"]::before{background:#ca5049}
+#visitWelcome{background:url(Art/cabin.png) center 60%/cover;border-radius:18px;margin-top:10px}
+#visitWelcome img{display:block;width:100%;height:clamp(95px,22dvh,210px);object-fit:contain}
+#visitChat:has(#visitLog:not(:empty)) #visitWelcome{display:none}
+#visitInvite button{width:100%}
+#summonResult:not(:empty){margin:10px 0;font-size:14px;color:var(--soft);overflow-wrap:anywhere}
+#visitLog{flex:1;min-height:80px;overflow:auto;overscroll-behavior:contain}
+.visitRow{display:flex;align-items:flex-end;gap:9px;margin:12px 0}
+.visitRow.mine{flex-direction:row-reverse}
+.visitRow time{font-size:12px;color:var(--soft);white-space:nowrap;flex:none;margin-bottom:5px}
+.visitBubble{min-width:0;padding:12px 16px;background:var(--sage);color:var(--ink);border-radius:18px 18px 18px 4px;white-space:pre-wrap;overflow-wrap:anywhere}
+.mine .visitBubble{background:var(--solid);color:white;border-radius:18px 18px 4px 18px}
+#visitNote{margin:0;color:var(--soft);font-size:14px}
+#visitForm{background:var(--card);border:1px solid var(--edge);border-radius:17px;padding:6px;gap:3px;flex-wrap:nowrap}
+#visitText{min-width:0;flex:1;min-height:48px;border:0;background:none;color:var(--ink);padding:7px}
+#visitForm[inert]{opacity:.65}
+#returnChat{margin:12px 0}

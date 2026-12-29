@@ -1,0 +1,5 @@
+/* Scoped to the server admin's shadow root. */
+:host { display:block; color:#153d36; --ink:#163e36; --line:#dce3dc; font:16px/1.48 system-ui,sans-serif }
+[hidden] {display:none!important}
+code {overflow-wrap:anywhere}
+@media (max-width:940px) { .columns {display:block} }

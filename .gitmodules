@@ -1,0 +1,3 @@
+[submodule "vendor/cradle"]
+	path = vendor/cradle
+	url = https://github.com/webdude223/Cradle.git

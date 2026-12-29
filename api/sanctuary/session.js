@@ -96,6 +96,7 @@ async function lockDashboard(logout=false){
   const ticket=accessTicket||lockedTab?.ticket;
   const name=household?.profile?.first||household?.profile?.name?.split(' ')[0]||'';
   token=agh=accessTicket='';
+  document.dispatchEvent(new Event('drawer-change'));
   sequence++;
   document.body.hidden=true;
   for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();

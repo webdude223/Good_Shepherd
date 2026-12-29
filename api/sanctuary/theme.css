@@ -52,13 +52,16 @@ header .wrap{min-height:104px}
 #serverDot::before,#topBell.pending::after{content:'';display:inline-block;height:9px;width:9px;background:var(--mint);border-radius:50%;margin-right:10px}
 #serverDot.fault::before,#topBell.pending::after{background:#dc803f}
 #topBell.pending::after{position:absolute;right:-4px;top:5px}
-#topBell,#guide,#talk{position:relative;color:var(--mint);width:44px;padding:0}
+#topBell,#guide,#talk,#agentStatus{position:relative;color:var(--mint);width:44px;padding:0}
 :is(#topBell,#guide,#talk) .glyph{margin:0;width:18px}
+#agentStatus::after{content:'';position:absolute;width:9px;height:9px;right:2px;bottom:2px;border-radius:50%;background:#929b99;box-shadow:0 0 0 2px var(--card)}
+#agentStatus[data-state=online]::after{background:#21ab69}
+#agentStatus[data-state=offline]::after{background:#df5145}
 #logout{min-width:116px}
 #logout i{width:17px}
-header :is(#guide,#talk,#topBell){display:inline-grid;place-items:center;border:1px solid var(--edge);border-radius:50%;background:var(--card);margin:0;height:44px}
-header :is(#guide,#talk,#topBell):hover,header #talk[aria-expanded=true]{background:var(--sage);border-color:var(--mint);color:var(--ink)}
-body:has(#login:not([hidden])) .topActions,body:has(#profilePanel:not([hidden])) :is(#topAction,#pageTitle,#serverDot,#guide,#topBell,#logout){display:none}
+header :is(#guide,#talk,#topBell,#agentStatus){display:inline-grid;place-items:center;border:1px solid var(--edge);border-radius:50%;background:var(--card);margin:0;height:44px}
+header :is(#guide,#talk,#topBell,#agentStatus):hover,header #talk[aria-expanded=true]{background:var(--sage);border-color:var(--mint);color:var(--ink)}
+body:has(#login:not([hidden])) .topActions,body:has(#profilePanel:not([hidden])) :is(#topAction,#pageTitle,#serverDot,#guide,#topBell,#agentStatus,#logout){display:none}
 body:has(#profilePanel:not([hidden])) .topActions{width:auto;margin-left:auto}
 #login{margin:11vh auto;box-shadow:0 20px 80px #1032240d;overflow:hidden}
 #login::before{content:'';display:block;height:165px;background:url(Art/cabin.png) center 48%/cover;margin:calc(-1 * var(--pad)) calc(-1 * var(--pad)) 24px}
@@ -117,7 +120,7 @@ section>.picture:first-child{margin:calc(0px - var(--pad)) calc(0px - var(--pad)
 #widgets{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:22px;margin:23px 0 0}
 #widgets section{background:var(--card);border:1px solid var(--line);padding:var(--pad);grid-row:auto;min-width:0;order:0;align-items:stretch}
 #widgets [data-widget=AdGuard]{grid-column:span 7;min-height:331px}
-#widgets [data-widget="AI Admin"]{grid-column:span 5;background:var(--sage);min-height:331px}
+#widgets [data-widget="Agent cradle"]{grid-column:span 5;background:var(--sage);min-height:331px}
 #widgets section.shortcut{grid-column:span 3;padding:22px;min-height:186px;position:relative}
 #widgets h2{font-size:28px;margin:0}
 #widgets .shortcut h2{font-size:27px;margin:22px 0 12px}
@@ -128,8 +131,8 @@ section>.picture:first-child{margin:calc(0px - var(--pad)) calc(0px - var(--pad)
 #widgets .shortcut:hover{border-color:var(--mint)}
 #widgets button{margin:0}
 #widgets .foot button{padding:0}
-#widgets [data-widget="AI Admin"] h2{margin-top:21px;font-size:30px}
-#widgets [data-widget="AI Admin"] p{margin:8px 0 18px}
+#widgets [data-widget="Agent cradle"] h2{margin-top:21px;font-size:30px}
+#widgets [data-widget="Agent cradle"] p{margin:8px 0 18px}
 #suggestion{background:none;text-align:left}
 #suggestion:after{content:'›';float:right}
 #quickAsk,#ask{background:var(--card);border:1px solid var(--edge);border-radius:17px;padding:8px;gap:3px;flex-wrap:nowrap}
@@ -248,7 +251,7 @@ progress::-webkit-progress-value{background:var(--mint);border-radius:15px}
 #chat{height:clamp(520px,calc(100dvh - 148px),880px);display:flex;flex-direction:column}
 #chat #conversation{display:flex;flex:1;min-height:0;flex-direction:column}
 #chat #answer{display:block;background:transparent;flex:1;overflow-wrap:anywhere}
-#chat #answer:empty:after{content:'How can I help?';display:block;text-align:center;margin-top:20%;font:400 36px Fraunces;color:var(--mint)}
+#chat #answer:empty:after{content:'Quick checks';display:block;text-align:center;margin-top:20%;font:400 36px Fraunces;color:var(--mint)}
 #chat #ask{margin-top:18px}
 #aiSummary{font-size:14px;display:grid;margin:15px 0 0}
 #assistant .sub{margin-top:16px}
@@ -336,7 +339,7 @@ body.withChat #widgets{grid-template-columns:repeat(12,minmax(0,1fr))}
 @media(max-width:970px){
  #serverDot{display:none}
  .sanctuary{--pad:24px}
- #widgets [data-widget=AdGuard],#widgets [data-widget="AI Admin"]{grid-column:span 12}
+ #widgets [data-widget=AdGuard],#widgets [data-widget="Agent cradle"]{grid-column:span 12}
  .grid:not(.three){grid-template-columns:repeat(2,minmax(0,1fr))}
  .feature h2,.welcome h2{font-size:34px}
  .welcome{background-size:auto,auto 100%;padding:28px}
@@ -634,3 +637,10 @@ input[type=file]::file-selector-button:hover{color:white;background:var(--solid)
  #story .dnsGuideFooter button{min-width:0;padding:9px 14px}
  #story .dnsGuideFooter button span{margin-left:3px}
 }
+#cradlePanel code{display:block;overflow-wrap:anywhere;font-size:14px}
+#cradlePanel .line{flex-wrap:wrap;gap:8px}
+#agentKey{width:100%;margin-bottom:10px}
+#sharePanel{width:auto}
+#visitNotice:empty,#visitInfo:empty{display:none}
+#stopSharing{position:fixed;right:18px;bottom:18px;z-index:99;background:#773428;color:white}
+@media(max-width:800px){.assistantGrid .commandColumn{order:2}}

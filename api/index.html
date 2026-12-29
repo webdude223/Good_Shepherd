@@ -1,26 +1,9 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<script src="/sanctuary/legacy.js"></script><title>Good Shepherd · Advanced tools</title><link rel="stylesheet" href="/dashboard.css"><script defer src="/dashboard.js"></script><script defer src="/devices.js"></script><script defer src="/boundaries.js"></script><script defer src="/monitor.js"></script><script defer src="/adviser.js"></script></head>
+<script src="/sanctuary/legacy.js"></script><title>Good Shepherd · Advanced tools</title><link rel="stylesheet" href="/dashboard.css"><script defer src="/dashboard.js"></script><script defer src="/devices.js"></script><script defer src="/boundaries.js"></script><script defer src="/monitor.js"></script></head>
 <body><main>
 <header><svg width="32" height="36" viewBox="0 0 32 36" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M16 2 30 8V17Q30 26 16 34Q2 26 2 17V8Z M9 12 16 9 23 12V18L16 22V28 M9 12V18L16 22 M16 9V16"/></svg>Advanced tools<small>LOCAL</small><a href="http://127.0.0.1:3080/" target="_blank" rel="noreferrer">AdGuard ↗</a></header>
 <p id="advancedInfo">Use these advanced controls to edit individual DNS rules and blocklists, assign device profiles or inspect network activity. Changes to AdGuard rules take effect immediately.</p>
-<nav><a id="backHome" href="/server#adguard">← Back to Good Shepherd</a><button id="dnsTab" aria-pressed="true">DNS overview</button><button id="devicesTab" aria-pressed="false">Devices</button><button id="bTab" aria-pressed="false">Boundaries</button><button id="monitorTab" aria-pressed="false">Monitor</button><button id="vpnTab" aria-pressed="false">VPN</button><button id="askTab" aria-haspopup="dialog">✦ Ask adviser</button></nav>
-<dialog id="adviser" aria-labelledby="adviserTitle">
-<div class="line"><h2 id="adviserTitle">Server adviser</h2><button id="closeAdviser" aria-label="Close adviser">×</button></div>
-<small>Local · Changes require your approval</small>
-<p>Ask about the server. Your question stays local. The gateway checks access first. Local AI explains approved summaries. Check the readings below each answer.</p>
-<div id="questions">
-<button>Block social media from 10 PM to 7 AM for Trusted</button>
-<button data-template="Rename DEVICE to NEW NAME">Rename a device</button>
-<button data-template="Set profile for DEVICE to Guest">Change device profile</button>
-<button>Diagnose local AI</button>
-<button>Recent service incidents</button>
-<button data-template="Investigate DEVICE">Investigate DNS</button>
-<button>Server health</button><button>What needs attention?</button><button>Is the VPN working?</button><button>Which protections are enabled?</button><button>Any alerts?</button><button>How many devices are saved?</button><button>Which rules are enforced?</button>
-</div>
-<div id="conversation" role="log" aria-live="polite"></div>
-<form id="askForm"><input id="question" placeholder="Ask about your server…" aria-label="Server question" maxlength="400" required autocomplete="off" spellcheck="false"><button id="sendQuestion">Ask</button></form>
-<div class="line"><small>Answers clear when you close this window.</small><button id="clearAnswers">Clear</button></div>
-</dialog>
+<nav><a id="backHome" href="/server#adguard">← Back to Good Shepherd</a><button id="dnsTab" aria-pressed="true">DNS overview</button><button id="devicesTab" aria-pressed="false">Devices</button><button id="bTab" aria-pressed="false">Boundaries</button><button id="monitorTab" aria-pressed="false">Monitor</button><button id="vpnTab" aria-pressed="false">VPN</button></nav>
 <div class="line"><h1 id="heading">DNS overview</h1><button id="refresh">Refresh readings</button></div>
 <p id="notice" role="status">Connecting to AdGuard…</p>
 <section id="login" hidden><h2>Connect AdGuard Home</h2><p>Use your local AdGuard login. Credentials stay in this tab’s memory until you reload.</p>

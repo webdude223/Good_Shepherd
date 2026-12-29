@@ -7,7 +7,7 @@ The owner console remains at /server. Unlocking starts at Overview. Existing AdG
 ## Implementation
 
 - `api/console.html`, `api/sanctuary/app.js` and `api/sanctuary/theme.css` provide the page layouts, navigation, visualizations, sample flows and responsive theme. Local illustrations, fonts, licenses and icons live alongside them. The handoff archive, design viewer and review screenshots stay outside the image.
-- `api/console.js`, `home.js`, `family.js`, `controls.js`, `interactions.js`, `map.js` and `visuals.js` connect the existing controls, household settings, confirmation dialogs, device views and assistant.
+- `api/console.js`, `home.js`, `family.js`, `controls.js`, `interactions.js`, `map.js` and `visuals.js` connect the existing controls, household settings, confirmation dialogs, device views and command panel.
 - `api/main.py`, `api/guard.py` and `api/Dockerfile` serve the assets, update page help and provide the signed-in owner with the selected and currently managed domains for the review step. Other AdGuard rules stay outside this comparison.
 
 ## Differences from the artwork
@@ -17,7 +17,7 @@ The owner console remains at /server. Unlocking starts at Overview. Existing AdG
 - My devices uses saved profiles and observed DNS activity. It cannot establish Wi-Fi membership, measure all traffic or disconnect a client from the router.
 - Speed test measures the server Mac. The helper can provide download estimates, download and upload results. It cannot report internet round-trip latency or cancel a running measurement. Cancel view stops updates. The separate sample can be cancelled completely.
 - Internet boundaries can sync manual rules through AdGuard. Scheduled and duration rules remain previews. There is no browser timer for enforcing boundaries. Location lock still needs mobile enforcement. Practice contacts are fictional.
-- The assistant starts with an empty conversation. The example is separate. Notifications and approvals use existing owner permissions. Additional existing controls can require scrolling beyond the reference frames.
+- The [agent cradle](CRADLE.md) accepts temporary MCP visits. Quick checks use built-in commands. Notifications and approvals use existing owner permissions. Additional existing controls can require scrolling beyond the reference frames.
 
 ## Verification
 

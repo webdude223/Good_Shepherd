@@ -28,8 +28,8 @@ async function subPage(name) {
   document.body.classList.toggle('showAlerts',name==='notifications');
   byId('subHelp').hidden = name === 'chat';
   set('subHelp', {
-    chat:'Ask a question in your own words. Try “Is everything working?” or “What can you do?”',
-    log:'Look back at recent answers and decisions. Check here to see what the assistant found or changed.',
+    chat:'Run a command. Try “Is everything working?” or “What can you do?”',
+    log:'Look back at recent answers and decisions. Review the results of server commands.',
     notifications:'See what needs your attention. Acknowledge an alert to mark it seen, or resolve it after you’ve handled it.',
     approvals:'See exactly what would change before you say yes. Nothing here runs without your approval.'
   }[name]);

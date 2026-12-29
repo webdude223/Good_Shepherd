@@ -6,6 +6,9 @@ from datetime import date, datetime, timedelta, timezone
 import re
 import secrets
 import gateway
+import cradle
+import cradle_host
+import agent_summon
 import incidents
 import activity
 import delegation
@@ -50,6 +53,7 @@ def database():
 @asynccontextmanager
 async def lifespan(app):
     with database() as db:
+        agent_summon.initialize(db)
         inventory.initialize(db)
         boundaries.initialize(db)
         incidents.initialize(db)
@@ -67,7 +71,8 @@ async def lifespan(app):
     notifier = asyncio.create_task(delivery_loop())
     worker = asyncio.create_task(monitor_services())
     try:
-        yield
+        async with cradle.mcp.session_manager.run(), cradle.proof.session_manager.run():
+            yield
     finally:
         notifier.cancel()
         await asyncio.gather(notifier, return_exceptions=True)
@@ -117,7 +122,15 @@ async def guard_error(request, exc):
 
 @app.middleware("http")
 async def local_only(request: Request, call_next):
-    if request.url.path.startswith(("/guard/", "/owner/")):
+    if request.scope["path"] == "/mcp" and request.headers.get("authorization","").startswith("Bearer gs-pair-"):
+        request.scope["path"] = "/paired-mcp"
+    # Keep the private tunnel URL stable. Cradle validates its own opaque keys.
+    # Legacy byoa- visits stay on the original, separately scoped transport.
+    if request.scope["path"] == "/mcp" and re.fullmatch(
+            r"Bearer [A-Za-z0-9_-]{43}", request.headers.get("authorization", "")):
+        request.scope["path"] = "/cradle/mcp"
+    if (request.url.path.startswith(("/guard/", "/owner/")) or
+            (request.url.path.startswith("/cradle/") and request.url.path != "/cradle/mcp")):
         if (request.headers.get("x-ds") != "dashboard" or
                 request.headers.get("origin", "http://127.0.0.1:8100") != "http://127.0.0.1:8100" or
                 request.headers.get("sec-fetch-site", "same-origin") != "same-origin"):
@@ -351,8 +364,6 @@ def server_status(target="all"):
     for name, probe in (("postgres", postgres_ready), ("redis", redis_ready)):
         if target in ("all", name):
             checks[name] = "ready" if probe() else "unavailable"
-    if target in ("all", "adviser", "inference"):
-        checks.update(gateway.adviser_health())
     if target in ("all", "vpn_lab"):
         try:
             stopped = cache.get("lab:state") == b"stopped"
@@ -467,9 +478,7 @@ def investigate(question, call=None, status=None, allowed=None):
     question = question.strip()
     if not question:
         raise guard.Error(400, "Enter a question.")
-    proposal = gateway.plan(question)
-    if proposal is None:
-        raise guard.Error(503, "The adviser is unavailable. Check the adviser container.")
+    topic = gateway.topic_for(question)
 
     def saved(query):
         with database() as db:
@@ -501,15 +510,10 @@ def investigate(question, call=None, status=None, allowed=None):
     if call is not None:
         readers.update(dns=lambda: gateway.dns(call, status), traffic=activity_summary)
     try:
-        result = gateway.run(proposal, readers, allowed)
+        result = gateway.run(topic, readers, allowed)
     except psycopg.Error:
         raise guard.Error(503, "Inventory or boundary database unavailable.") from None
-    return gateway.explain(proposal, result, question)
-
-
-@app.get("/adviser.js", include_in_schema=False)
-def adviser_script():
-    return FileResponse(Path(__file__).with_name("adviser.js"))
+    return result
 
 
 def prepare_command(command, call=None):
@@ -524,8 +528,7 @@ def prepare_command(command, call=None):
     if command[0] == "inspect":
         facts = actions.investigate(monitor.collect(call, []), row["address"])
         result = dict(answer=facts, decision="Read only", sources=["devices", "traffic"])
-        return gateway.explain(gateway.plan("Any alerts?") or {}, result,
-                               "Explain these DNS counts. Avoid guessing the device, app or cause."), None
+        return result, None
     if command[0] == "profile":
         plan, answer = actions.profile_change(row, command[2])
     if command[0] == "rename":
@@ -676,9 +679,10 @@ PAGE_HELP = {
     "vpn":"World locations are examples. Start and Stop only affect the test between two programs on the server Mac. The local test does not route your browsing through a VPN. Speed test measures the server’s internet connection.",
     "adult":"Protection blocks known adult sites. Saved partners are notified after a confirmed change. The unlock window limits when you can turn it off. Practice sends nothing.",
     "boundaries":"Choose a group, select websites and turn its switch on. Save settings asks you to confirm before applying the manual pause through AdGuard. Follow schedule uses individual switches. Automatic hours and internet blackout are previews.",
-    "assistant":"Ask me about your network. I can propose changes, but you decide whether to approve them.",
-    "log":"The AI log shows previous answers and decisions.",
+    "assistant":"Invite your own agent here. Review pending proposals in Approvals.",
+    "log":"The request log shows previous answers and decisions.",
     "approvals":"Review proposed changes here. Approve only the changes you want.",
+    "inbox":"Review alerts and proposed changes.",
     "notifications":"Acknowledge an alert to mark it seen. Resolve it when the issue is fixed.",
     "shepherd":"Here you can review saved devices and unusual lookup activity. Sample devices show simulated traffic.",
     "apps":"Settings controls your plan speed and how often services are checked.",
@@ -744,8 +748,6 @@ def prepare_request(text, page=None):
         if command[0] == "inspect":
             return dict(decision="Denied", answer="Individual DNS investigations require the network dashboard."), None
         return prepare_command(command)
-    if page in PAGE_HELP and len(text)<355:
-        text = f"On the {page} page: {text}"
     return investigate(text, allowed=gateway.DS_READS), None
 
 
@@ -756,6 +758,11 @@ def submit_instruction(body, actor):
                                      lambda: prepare_request(body.instruction, getattr(body,"page",None)))
     except ValueError as exc:
         raise guard.Error(400, str(exc)) from None
+
+
+agent_summon.install(app, database, cradle_host.SOCKET)
+cradle_host.install(app, server_status, cradle.status)
+cradle.install(app, lambda: database(), PAGE_HELP, server_status, submit_instruction, Instruction)
 
 
 @app.post("/bridge/v1/requests")
@@ -841,7 +848,7 @@ def owner_overview(request: Request):
     readings = server_status()
     result = {"services":readings, "metrics":resources.snapshot(), "retention":RETENTION_DAYS,
               "applications":[{"name":"Network protection","url":"/"}],
-              "bridge":bool(os.getenv("DS_VAL_TOKEN")), "history":None}
+              "cradle":cradle.status(), "bridge":bool(os.getenv("DS_VAL_TOKEN")), "history":None}
     if readings["postgres"] == "ready":
         with database() as db:
             result["history"] = dict(alerts=activity.alerts(db), approvals=delegation.queue(db),

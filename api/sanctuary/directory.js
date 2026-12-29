@@ -185,7 +185,7 @@ function drawRecent(host,n,groups){
     if(!groups&&((limits.volume!==false&&c.last_minute>=limits.burst)||(limits.repeated!==false&&hits>=limits.blocks))){
       const note=element('div','','vNotice'),name=d?.name||label;
       const trigger=limits.volume!==false&&c.last_minute>=limits.burst?c.last_minute+' requests in a minute · threshold '+limits.burst:hits+' blocked · threshold '+limits.blocks;
-      note.append(element('b',name+' has been busy'),element('p',trigger+'. An update could explain the spike. Check recent activity.'),vBtn('Ask Good Shepherd',()=>ask('What could explain '+trigger+'?')),vBtn('Dismiss',()=>note.replaceChildren(vBtn('Undo dismissal',()=>drawRecent(host,n,groups)))));
+      note.append(element('b',name+' has been busy'),element('p',trigger+'. An update could explain the spike. Check recent activity.'),vBtn('Network summary',()=>ask('Network status')),vBtn('Dismiss',()=>note.replaceChildren(vBtn('Undo dismissal',()=>drawRecent(host,n,groups)))));
       host.append(note);
     }
   }

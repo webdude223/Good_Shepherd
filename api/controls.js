@@ -52,7 +52,6 @@ function viewAccount(open) {
 
   byId('profilePanel').hidden=!open;
   byId('workspace').hidden=open;
-  if (open) toggleDrawer(false);
   set('pageTitle',open?'Account settings':routes[page][0]);
   updateContext();
   scrollTo(0,0);

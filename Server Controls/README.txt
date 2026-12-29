@@ -5,15 +5,16 @@ and Stop.command when you’re done. Leave the Wi-Fi test for later.
 
 SERVER CONSOLE  •  Open Server.command
 
-After startup, open Open Server.command and press Return to copy the
+On this development Mac, Open Server.command opens the dashboard without a key.
+With preview disabled, open Open Server.command and press Return to copy the
 owner key. Paste it into http://127.0.0.1:8100/server and replace the
 clipboard contents afterwards. Lock or reload the tab to sign out.
 The network dashboard at http://127.0.0.1:8100/ uses AdGuard sign-in.
 Open its Monitor tab to record 15-minute DNS samples while it is visible.
 Samples overlap. Reports count observations, never sum overlapping windows.
 
-Overview widgets are saved in this browser. Talk to AI opens the local
-administrator. Find notifications and approvals inside AI administrator.
+Overview widgets are saved in this browser. Open Agent cradle to invite a visiting MCP agent
+for one hour. See CRADLE.md for setup. Review requests in Approvals.
 Settings reports API container CPU and memory, Docker filesystem
 usage, and periodic service checks. In Settings, propose a new check
 interval and confirm it in Approvals. Default checks run every 90 seconds.
@@ -98,7 +99,7 @@ START THE SERVER  •  Start.command
 
 Use after a reboot, after stopping the server, or to load updated code.
 It opens Docker Desktop if needed, starts the project and checks the
-dashboard, VPN lab and local AI. Give it a few minutes to finish.
+dashboard and VPN lab. Give it a few minutes to finish.
 
 Open the dashboard in your browser at http://127.0.0.1:8100/
 The AdGuard dashboard is at http://127.0.0.1:3080/

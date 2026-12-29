@@ -1,7 +1,5 @@
-"""Application-side authorization. Treat every model response as untrusted."""
-import json
+"""Deterministic dashboard shortcuts and read permissions."""
 import re
-from http.client import HTTPConnection, HTTPException
 
 READS = {
     "overview": ("server", "dns", "traffic", "vpn"),
@@ -16,14 +14,11 @@ SERVICES = {
     "api": ("API", "This request reached the server."),
     "postgres": ("PostgreSQL", "Check the postgres container. Saved inventory and rules may be unavailable."),
     "redis": ("Redis", "Check the redis container. The cache did not answer its ping."),
-    "adviser": ("Adviser", "Check the adviser container and its connection to the API."),
-    "inference": ("Local AI", "Check the inference container and model startup. Local classification can still work."),
     "vpn_lab": ("WireGuard lab", "Check the VPN client and gateway containers for a fresh matching reply."),
 }
 ALIASES = {
     "server": "all", "services": "all", "server health": "all", "server status": "all",
     "database": "postgres", "postgresql": "postgres", "cache": "redis",
-    "local ai": "inference", "ai": "inference", "qwen": "inference",
     "vpn": "vpn_lab", "vpn lab": "vpn_lab", "wireguard": "vpn_lab",
 }
 
@@ -67,61 +62,42 @@ def history_answer(read, summarize, allowed):
             "answer": summarize(data, SERVICES), "report": data}
 
 
-def adviser_health():
-    conn = HTTPConnection("adviser", 8070, timeout=3)
-    try:
-        conn.request("GET", "/health")
-        response = conn.getresponse()
-        if response.status == 200:
-            data = json.loads(response.read(1024))
-            state = data.get("inference") if isinstance(data, dict) else None
-            if state in ("ready", "disabled", "unavailable", "unreachable", "error"):
-                return {"adviser": "ready", "inference": state}
-    except (OSError, HTTPException, ValueError):
-        pass
-    finally:
-        conn.close()
-    return {"adviser": "unavailable", "inference": "unknown"}
-
-
 def server_summary(checks):
     lines = []
     for service, state in checks.items():
         label, advice = SERVICES[service]
         if state in ("ready", "connected"):
             advice = ""
-        elif service == "inference" and state == "unknown":
-            advice = "The adviser could not verify model health. Check the adviser first."
-        elif service == "inference" and state == "disabled":
-            advice = "The configured provider uses local classification only."
         lines.append(f"{label} — {state}. {advice}".rstrip())
     return "\n".join(lines)
 
 
-def adviser_request(path, payload, timeout):
-    conn = HTTPConnection("adviser", 8070, timeout=timeout)
-    try:
-        conn.request("POST", path, json.dumps(payload), {"Content-Type":"application/json"})
-        result = conn.getresponse()
-        if result.status != 200:
-            raise ValueError()
-        return json.loads(result.read(24576))
-    except (OSError, HTTPException, ValueError):
-        return None
-    finally:
-        conn.close()
+def topic_for(question):
+    text = " ".join(question.casefold().split()).rstrip("?.!")
+    if re.search(r"\b(disable|enable|unblock|delete|remove|pause|restart|bypass|switch|add|reset|turn|set|update|disconnect|block)\b", text):
+        return "change"
+    for key, terms in {
+        "overview": ("what needs attention", "overview", "network status", "summary"),
+        "server": ("server", "services", "database", "redis"),
+        "vpn": ("vpn", "wireguard", "tunnel"),
+        "boundaries": ("boundaries", "rules", "schedules"),
+        "devices": ("devices", "inventory", "profiles"),
+        "traffic": ("alerts", "traffic", "queries", "requests"),
+        "dns": ("dns", "filters", "protections", "adguard"),
+        "access": ("what can you do", "permissions"),
+    }.items():
+        if any(re.search(r"\b" + term + r"\b", text) for term in terms):
+            return key
+    return "unknown"
 
 
-def run(proposal, readers, allowed=None):
+def run(topic, readers, allowed=None):
     denied = {"decision":"Denied", "sources":[], "answer":
               "That action is unavailable. I made no changes."}
-    if not isinstance(proposal, dict) or set(proposal) != {"topic","model"}:
-        return denied
-    topic = proposal["topic"]
     if not isinstance(topic,str) or topic not in READS:
         if topic == "unknown":
             return {"decision":"No tools used", "sources":[], "answer":
-                    "I can check your home network or explain an alert. Try “Is everything working?” or “Any alerts?”"}
+                    "Unknown command. Try “Server health”, “Devices” or “VPN”."}
         return denied
     sources = READS[topic]
     if allowed is not None:
@@ -174,20 +150,3 @@ def traffic(data):
             f"Addresses outside inventory: {unknown}. Clients with bursts, repeated blocks or Safe Browsing flags: {flagged}. "
             + ("Open Monitor to review. A shared gateway may represent several devices." if flagged or unknown
                else "No alert thresholds reached in this sample.") + note)
-
-def plan(question):
-    return adviser_request("/plan", {"question":question}, 10)
-
-
-def explain(proposal, result, question):
-    result["provider"] = "Local classifier"
-    if result["decision"] == "Denied" or proposal.get("model") != "PrivateModel":
-        return result
-    facts = result["answer"] if result["decision"] == "Read only" else "No system readings available."
-    response = adviser_request("/explain", {"question":question, "facts":facts}, 60)
-    if isinstance(response, dict) and isinstance(response.get("text"), str) and response["text"].strip():
-        result["explanation"] = response["text"][:1600]
-        result["provider"] = "Qwen 2.5 · 1.5B · Local"
-    else:
-        result["provider"] = "Local classifier · AI unavailable"
-    return result

@@ -18,7 +18,7 @@ for (const id of ['adguard','vpn','adult','assistant','boundaries','shepherd']) 
 function serviceLights(services) {
   const vpn = services.vpn_lab;
   light('vpn',vpn === 'disabled' ? 'off' : vpn === 'connected' ? 'on' : 'attention','WireGuard test tunnel');
-  light('assistant',services.inference === 'ready' ? 'on' : services.inference === 'disabled' ? 'off' : 'attention','Local AI');
+
 }
 function handleError(error) { set('notice',error.message); }
 function openAccount() {

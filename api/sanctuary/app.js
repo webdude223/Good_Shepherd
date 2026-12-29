@@ -14,8 +14,8 @@ const routes={
   review:['Review a pause','boundaries','Back to schedule','boundaries','back'],
   adult:['Adult content filter','adult','How it works','story:adult','book'],
   setup:['Filter setup','adult','Back to filter','adult','back'],
-  assistant:['Assistant','assistant','How it works','story:ai','book'],
-  help:['Help & terms','help','Ask a question','assistant','chat'],
+  assistant:['Agent cradle','assistant','How it works','story:ai','book'],
+  help:['Help & terms','help','Agent cradle','assistant','chat'],
   apps:['Settings','apps','Activity log','activity','history'],
   server:['Server details','apps','Network overview','overview','back'],
   activity:['Activity log','apps','Settings','apps','back']
@@ -99,7 +99,6 @@ function routeScreen(name){
   if(name==='setup')byId('reviewActivation').disabled=true;
   if(name==='shepherd'&&demoDevices)demoDevices=false;
   if(name!=='shepherd')pendingDeviceView='';
-  if(name==='assistant'&&!drawer.hidden)toggleDrawer(false);
   if(name!=='speed'&&speedTask)cancelSpeed();
   if(name!=='adult'&&name!=='setup')stopLookup();
   if(name!=='vpn'&&name!=='places')selectedCity=null;
@@ -177,7 +176,7 @@ byId('showAlerts').onclick=()=>selectInbox('notifications');
 byId('showApprovals').onclick=()=>selectInbox('approvals');
 byId('newChat').onclick=async()=>{
   if(byId('ask').inert)return;
-  if(!byId('answer').children.length||await promptChoice('Start a new chat?','This clears the visible conversation. The AI log and pending approvals stay available.')){
+  if(!byId('answer').children.length||await promptChoice('Clear commands?','This clears the visible conversation. The request log and pending approvals stay available.')){
     byId('answer').replaceChildren();subPage('chat');
   }
 };
@@ -766,7 +765,7 @@ function helpStory(key){
       element('p','In this example, AdGuard stopped 226 of 501 address requests. One website may try to load the same tracker many times, so this doesn’t mean you visited 226 unsafe sites.','reply'),
       element('p','Where can I see what was blocked?','question'),
       element('p','Open Ads & trackers, then Address activity. Most blocked shows which addresses were stopped most often.','reply'));
-    openStory('Example conversation',example,['Fictional activity. This example stays out of your chat and activity log.']);
+    openStory('Example with your agent',example,['Fictional activity. This example stays out of your command history and activity log.']);
     return;
   }
   if(key==='adult'){

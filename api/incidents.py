@@ -12,6 +12,9 @@ def initialize(db):
         CHECK (recovered_at IS NULL OR recovered_at >= detected_at))""")
     db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS service_open_incident
                   ON service_incidents(service) WHERE recovered_at IS NULL""")
+    # Retire open incidents for removed services while retaining their history.
+    db.execute("""UPDATE service_incidents SET recovered_at=greatest(now(), detected_at)
+                  WHERE recovered_at IS NULL AND service IN ('inference','adviser')""")
     db.execute("""CREATE TABLE IF NOT EXISTS service_monitor (
         singleton BOOLEAN PRIMARY KEY CHECK (singleton),
         first_check TIMESTAMPTZ NOT NULL,
@@ -68,7 +71,7 @@ def summary(data, services):
     if not data["incidents"]:
         lines.append("No outages recorded in this period.")
     for item in data["incidents"][:10]:
-        label = services[item["service"]][0]
+        label = services.get(item["service"], (item["service"],))[0]
         end = item["recovered_at"]
         outcome = "recovered " + stamp(end) if end else "no recovery recorded"
         lines.append(f"{label} — {item['reason']} at {stamp(item['detected_at'])}, {outcome}.")

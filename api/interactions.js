@@ -22,12 +22,13 @@ function updateContext() {
 }
 function toggleDrawer(open) {
   drawer.hidden=!open;
+  document.dispatchEvent(new Event('drawer-change'));
   document.body.classList.toggle('withChat',open);
   byId(open?'chatSlot':'chat').append(byId('conversation'));
   if (page==='assistant' && activeContext()==='assistant') byId('chat').hidden=false;
   byId('talk').setAttribute('aria-expanded',String(open));
   updateContext();
-  if (open) byId('question').focus({preventScroll:true});
+  if (open) byId('closeChat').focus({preventScroll:true});
 }
 for (const button of document.querySelectorAll('[data-go="assistant"],#toolChat')) {
   button.onclick=()=>toggleDrawer(drawer.hidden);
@@ -36,7 +37,7 @@ byId('closeChat').onclick=()=>toggleDrawer(false);
 byId('explainPage').onclick=()=>ask('Explain this page');
 byId('openAdmin').onclick=()=>{
   if (!toolView.hidden) closeTool();
-  toggleDrawer(false);
+  if (matchMedia('(max-width: 859px)').matches) toggleDrawer(false);
   showPage('assistant');
 };
 function closeTool() {
